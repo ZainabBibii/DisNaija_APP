@@ -1,0 +1,62 @@
+name: amena_app
+description: DisNaija Hotel Management System – A comprehensive solution for room booking, guest management, reservations, and hotel administration.
+
+publish_to: 'none'
+
+version: 1.0.1+4
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  path_provider: ^2.1.2
+  pdf: ^3.10.4
+  cupertino_icons: ^1.0.8
+
+  # Location & Maps
+  geolocator: ^10.1.0
+  permission_handler: ^11.3.1
+  google_maps_flutter: ^2.6.0
+  url_launcher: ^6.2.5
+  flutter_polyline_points: ^2.0.0
+  shared_preferences: ^2.2.2
+  image_picker: ^1.0.7
+  geocoding: ^2.1.0
+  webview_flutter: ^4.4.2
+  share_plus: ^7.2.1
+
+  # API
+  http: ^1.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/disnaija_icon.png"
+  adaptive_icon_background: "#000000"
+  adaptive_icon_foreground: "assets/images/disnaija_icon.png"
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/bg.jpg
+    - assets/images/bg-home.jpg
+    - assets/images/logo1.png
+    - assets/images/logo2.png
+    - assets/images/logo3.png
+    - assets/images/bg-loggedin.jpg
+    - assets/images/default_service.png
+    - assets/images/section1.png
+    - assets/images/section2.png
+    - assets/images/section3.png
+    - assets/images/section4.png
+    - assets/images/section5.png
+    - assets/images/hotel.jpg
