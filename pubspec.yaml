@@ -3,7 +3,7 @@ description: DisNaija Hotel Management System – A comprehensive solution for r
 
 publish_to: 'none'
 
-version: 1.0.1+4
+version: 2.0.0+8
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -22,13 +22,19 @@ dependencies:
   url_launcher: ^6.2.5
   flutter_polyline_points: ^2.0.0
   shared_preferences: ^2.2.2
-  image_picker: ^1.0.7
+  image_picker: ^1.1.2
   geocoding: ^2.1.0
   webview_flutter: ^4.4.2
   share_plus: ^7.2.1
 
   # API
   http: ^1.2.1
+
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  connectivity_plus: ^6.0.3
+  internet_connection_checker_plus: ^2.5.0
+  uuid: ^4.4.0
 
 dev_dependencies:
   flutter_test:
@@ -48,6 +54,7 @@ flutter:
 
   assets:
     - assets/images/bg.jpg
+    - assets/images/bg.webp
     - assets/images/bg-home.jpg
     - assets/images/logo1.png
     - assets/images/logo2.png

@@ -1,12 +1,21 @@
+// ignore_for_file: empty_catches
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
+
 import '../../core/widgets/primary_button.dart';
+
 import '../../core/services/auth_service.dart';
+import '../../core/services/connectivity_service.dart';
+import '../../core/services/sync_service.dart';
+import '../../core/services/local_storage_service.dart';
+
 import '../../routes/app_routes.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({
+    super.key,
+  });
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -14,7 +23,10 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> {
   final PageController _controller = PageController();
+
   int _currentIndex = 0;
+
+  bool _loading = false;
 
   final List<Map<String, String>> _slides = const [
     {
@@ -31,70 +43,147 @@ class _SplashScreenState extends State<SplashScreen> {
     },
   ];
 
+  /// =====================================================
+  /// INIT
+  /// =====================================================
+
   @override
   void initState() {
     super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _prepareOfflineData();
+    });
   }
+
+  /// =====================================================
+  /// PREPARE OFFLINE DATA
+  /// =====================================================
+
+  Future<void> _prepareOfflineData() async {
+    try {
+      final online = await ConnectivityService.checkInternet();
+
+      if (online) {
+        Future.microtask(() async {
+          await SyncService.startFullSync();
+        });
+      }
+
+      LocalStorageService.getDashboard();
+      LocalStorageService.getServices();
+      LocalStorageService.getCategories();
+      LocalStorageService.getProfile();
+      LocalStorageService.getStates();
+      LocalStorageService.getOfflineServices();
+    } catch (e) {}
+  }
+
+  /// =====================================================
+  /// REDIRECT USER
+  /// =====================================================
 
   Future<void> _redirectUser() async {
-    final user = await AuthService.getUser();
+    try {
+      final user = await AuthService.getUser();
 
-    if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
 
-    // 🔥 If NOT logged in → go to Home
-    if (user == null) {
-      Navigator.pushReplacementNamed(context, AppRoutes.home);
-      return;
-    }
+      if (user == null) {
+        Navigator.pushReplacementNamed(
+          context,
+          AppRoutes.home,
+        );
 
-    int role = int.tryParse(user["role"].toString().trim()) ?? 0;
+        return;
+      }
 
-    if (role == 3) {
-      Navigator.pushReplacementNamed(context, AppRoutes.agentHome);
-    } else {
-      Navigator.pushReplacementNamed(context, AppRoutes.home);
+      final role = int.tryParse(
+            user["role"].toString().trim(),
+          ) ??
+          0;
+
+      if (role == 3) {
+        Navigator.pushReplacementNamed(
+          context,
+          AppRoutes.agentHome,
+        );
+
+        return;
+      }
+
+      Navigator.pushReplacementNamed(
+        context,
+        AppRoutes.home,
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.pushReplacementNamed(
+        context,
+        AppRoutes.home,
+      );
     }
   }
+
+  /// =====================================================
+  /// COMPLETE SPLASH
+  /// =====================================================
 
   Future<void> _completeSplash() async {
-    await _requestLocationPermission();
-    await _requestStoragePermission();
-    await _redirectUser();
+    if (_loading) {
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+    });
+
+    try {
+      await _requestLocationPermission();
+
+      await _redirectUser();
+    } catch (e) {
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
   }
 
-  Future<void> _requestStoragePermission() async {
-    if (await Permission.photos.isDenied) {
-      await Permission.photos.request();
-    }
-
-    if (await Permission.videos.isDenied) {
-      await Permission.videos.request();
-    }
-
-    if (await Permission.audio.isDenied) {
-      await Permission.audio.request();
-    }
-  }
+  /// =====================================================
+  /// LOCATION PERMISSION
+  /// =====================================================
 
   Future<void> _requestLocationPermission() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
 
-    if (!serviceEnabled) {
-      await Geolocator.openLocationSettings();
-      return;
-    }
+      if (!serviceEnabled) {
+        return;
+      }
 
-    LocationPermission permission = await Geolocator.checkPermission();
+      LocationPermission permission = await Geolocator.checkPermission();
 
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
 
-    if (permission == LocationPermission.deniedForever) {
-      await openAppSettings();
-      return;
-    }
+      if (permission == LocationPermission.deniedForever) {
+        await Geolocator.openAppSettings();
+      }
+    } catch (e) {}
   }
+
+  /// =====================================================
+  /// DISPOSE
+  /// =====================================================
 
   @override
   void dispose() {
@@ -102,14 +191,19 @@ class _SplashScreenState extends State<SplashScreen> {
     super.dispose();
   }
 
-  // ================= COLORED TITLE =================
-  Widget _buildTitle(BuildContext context, int index) {
+  /// =====================================================
+  /// TITLE
+  /// =====================================================
+
+  Widget _buildTitle(
+    BuildContext context,
+    int index,
+  ) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
 
     final baseStyle = theme.textTheme.headlineMedium?.copyWith(
       fontWeight: FontWeight.bold,
-      color: colors.onSurface,
+      color: Colors.white,
       height: 1.3,
     );
 
@@ -119,16 +213,15 @@ class _SplashScreenState extends State<SplashScreen> {
           textAlign: TextAlign.center,
           text: TextSpan(
             style: baseStyle,
-            children: [
-              const TextSpan(
-                  text: "Redefining your ",
-                  style: TextStyle(color: Colors.white)),
+            children: const [
+              TextSpan(text: "Redefining your "),
               TextSpan(
                 text: "Hotel Reservation",
-                style: TextStyle(color: Color(0xFF0BBAF9)),
+                style: TextStyle(
+                  color: Color(0xFF0BBAF9),
+                ),
               ),
-              const TextSpan(
-                  text: " Experience", style: TextStyle(color: Colors.white)),
+              TextSpan(text: " Experience"),
             ],
           ),
         );
@@ -138,17 +231,15 @@ class _SplashScreenState extends State<SplashScreen> {
           textAlign: TextAlign.center,
           text: TextSpan(
             style: baseStyle,
-            children: [
-              const TextSpan(
-                  text: "Bringing your ",
-                  style: TextStyle(color: Colors.white)),
+            children: const [
+              TextSpan(text: "Bringing your "),
               TextSpan(
                 text: "hotel",
-                style: TextStyle(color: Color(0xFF0BBAF9)),
+                style: TextStyle(
+                  color: Color(0xFF0BBAF9),
+                ),
               ),
-              const TextSpan(
-                  text: " of your dreams",
-                  style: TextStyle(color: Colors.white)),
+              TextSpan(text: " of your dreams"),
             ],
           ),
         );
@@ -158,25 +249,31 @@ class _SplashScreenState extends State<SplashScreen> {
           textAlign: TextAlign.center,
           text: TextSpan(
             style: baseStyle,
-            children: [
-              const TextSpan(
-                  text: "An app with great ",
-                  style: TextStyle(color: Colors.white)),
+            children: const [
+              TextSpan(text: "An app with great "),
               TextSpan(
                 text: "user experience",
-                style: TextStyle(color: Color(0xFF0BBAF9)),
+                style: TextStyle(
+                  color: Color(0xFF0BBAF9),
+                ),
               ),
             ],
           ),
         );
 
       default:
-        return const SizedBox.shrink();
+        return const SizedBox();
     }
   }
 
+  /// =====================================================
+  /// UI
+  /// =====================================================
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+    BuildContext context,
+  ) {
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -184,8 +281,14 @@ class _SplashScreenState extends State<SplashScreen> {
         children: [
           Positioned.fill(
             child: Image.asset(
-              "assets/images/bg.jpg",
+              "assets/images/bg.webp",
               fit: BoxFit.cover,
+              filterQuality: FilterQuality.low,
+            ),
+          ),
+          Container(
+            color: Colors.black.withValues(
+              alpha: 0.45,
             ),
           ),
           SafeArea(
@@ -196,15 +299,25 @@ class _SplashScreenState extends State<SplashScreen> {
                     controller: _controller,
                     itemCount: _slides.length,
                     onPageChanged: (index) {
-                      setState(() => _currentIndex = index);
+                      setState(() {
+                        _currentIndex = index;
+                      });
                     },
-                    itemBuilder: (context, index) {
+                    itemBuilder: (
+                      context,
+                      index,
+                    ) {
                       return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                        ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            _buildTitle(context, index),
+                            _buildTitle(
+                              context,
+                              index,
+                            ),
                             const SizedBox(height: 20),
                             Text(
                               _slides[index]["description"]!,
@@ -220,6 +333,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     },
                   ),
                 ),
+
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: List.generate(
@@ -227,7 +341,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     (index) => AnimatedContainer(
                       duration: const Duration(milliseconds: 300),
                       margin: const EdgeInsets.symmetric(horizontal: 4),
-                      width: _currentIndex == index ? 16 : 8,
+                      width: _currentIndex == index ? 18 : 8,
                       height: 8,
                       decoration: BoxDecoration(
                         color: _currentIndex == index
@@ -238,25 +352,36 @@ class _SplashScreenState extends State<SplashScreen> {
                     ),
                   ),
                 ),
+
                 const SizedBox(height: 30),
+
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 28,
+                  ),
                   child: PrimaryButton(
-                    title: _currentIndex == _slides.length - 1
-                        ? "Get Started"
-                        : "Next",
-                    onPressed: () {
-                      if (_currentIndex < _slides.length - 1) {
-                        _controller.nextPage(
-                          duration: const Duration(milliseconds: 400),
-                          curve: Curves.easeInOut,
-                        );
-                      } else {
-                        _completeSplash();
-                      }
-                    },
+                    title: _loading
+                        ? "Loading..."
+                        : _currentIndex == _slides.length - 1
+                            ? "Get Started"
+                            : "Next",
+                    onPressed: _loading
+                        ? null
+                        : () {
+                            if (_currentIndex < _slides.length - 1) {
+                              _controller.nextPage(
+                                duration: const Duration(
+                                  milliseconds: 400,
+                                ),
+                                curve: Curves.easeInOut,
+                              );
+                            } else {
+                              _completeSplash();
+                            }
+                          },
                   ),
                 ),
+
                 const SizedBox(height: 40),
               ],
             ),

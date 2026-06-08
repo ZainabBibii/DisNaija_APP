@@ -1,228 +1,854 @@
+// ignore_for_file: control_flow_in_finally
+
+import 'dart:async';
 import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:pdf/widgets.dart' as pw;
-import '../../../core/services/api_service.dart';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+
 import 'package:path_provider/path_provider.dart';
+
+import 'package:pdf/widgets.dart' as pw;
+
+import '../../../core/services/api_service.dart';
+import '../../../core/services/connectivity_service.dart';
+
+import '../../../core/widgets/offline_banner.dart';
 
 class BillingSummaryScreen extends StatefulWidget {
   final int serviceId;
 
-  const BillingSummaryScreen({super.key, required this.serviceId});
+  const BillingSummaryScreen({
+    super.key,
+    required this.serviceId,
+  });
 
   @override
   State<BillingSummaryScreen> createState() => _BillingSummaryScreenState();
 }
 
 class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
+  /// =====================================================
+  /// DATA
+  /// =====================================================
+
   Map<String, dynamic>? billingData;
-  final GlobalKey _globalKey = GlobalKey();
+
+  /// =====================================================
+  /// UI STATES
+  /// =====================================================
+
+  bool isLoading = true;
+
+  bool isExportingPdf = false;
+
+  bool isExportingImage = false;
+
+  bool isOffline = !ConnectivityService.isOnline;
+
+  /// =====================================================
+  /// CONNECTIVITY
+  /// =====================================================
+
+  StreamSubscription<bool>? _connectivitySubscription;
+
+  /// =====================================================
+  /// REPAINT KEY
+  /// =====================================================
+
+  final GlobalKey repaintKey = GlobalKey();
+
+  /// =====================================================
+  /// INIT
+  /// =====================================================
 
   @override
   void initState() {
     super.initState();
-    loadBilling();
+
+    _listenConnectivity();
+
+    _initialize();
   }
+
+  /// =====================================================
+  /// DISPOSE
+  /// =====================================================
+
+  @override
+  void dispose() {
+    _connectivitySubscription?.cancel();
+
+    super.dispose();
+  }
+
+  /// =====================================================
+  /// INITIALIZE
+  /// =====================================================
+
+  Future<void> _initialize() async {
+    /// REMOVE PREVIOUS FORM DATA
+    await ApiService.clearDraftLocally();
+
+    await Future.delayed(
+      const Duration(
+        milliseconds: 300,
+      ),
+    );
+
+    await loadBilling();
+  }
+
+  /// =====================================================
+  /// CONNECTIVITY
+  /// =====================================================
+
+  void _listenConnectivity() {
+    _connectivitySubscription?.cancel();
+
+    _connectivitySubscription = ConnectivityService.connectionStream.listen(
+      (connected) {
+        if (!mounted) return;
+
+        setState(() {
+          isOffline = !connected;
+        });
+      },
+    );
+  }
+
+  /// =====================================================
+  /// LOAD BILLING
+  /// =====================================================
 
   Future<void> loadBilling() async {
-    final data = await ApiService.getBillingSummary(widget.serviceId);
+    try {
+      final response = await ApiService.getBillingSummary(
+        widget.serviceId,
+      );
 
-    setState(() {
-      billingData = data;
-    });
+      if (!mounted) return;
+
+      setState(() {
+        billingData = response;
+
+        isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+      });
+
+      _showError(
+        e.toString(),
+      );
+    }
   }
 
-  /* ===============================
-     EXPORT AS PDF
-  ================================= */
+  /// =====================================================
+  /// EXPORT PDF
+  /// =====================================================
 
   Future<void> exportPDF() async {
+    if (billingData == null) return;
+
+    setState(() {
+      isExportingPdf = true;
+    });
+
     try {
       final pdf = pw.Document();
 
       pdf.addPage(
         pw.Page(
-          build: (pw.Context context) {
-            return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text("Billing Summary",
+          build: (context) {
+            return pw.Padding(
+              padding: const pw.EdgeInsets.all(
+                24,
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    "Billing Summary",
                     style: pw.TextStyle(
-                        fontSize: 22, fontWeight: pw.FontWeight.bold)),
-                pw.SizedBox(height: 20),
-                pw.Text("Reference ID: ${billingData!["reference_id"]}"),
-                pw.Text("Hotel Name: ${billingData!["hotel_name"]}"),
-                pw.Text("Rating: ${billingData!["rating"]} ★"),
-                pw.Text("Amount Due: ₦${billingData!["amount"]}"),
-                pw.Text("Issue Date: ${billingData!["issue_date"]}"),
-                pw.Text("Due Date: ${billingData!["due_date"]}"),
-              ],
+                      fontSize: 28,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.SizedBox(
+                    height: 30,
+                  ),
+                  _pdfRow(
+                    "Reference ID",
+                    billingData!["reference_id"]?.toString(),
+                  ),
+                  _pdfRow(
+                    "Hotel Name",
+                    billingData!["hotel_name"]?.toString(),
+                  ),
+                  _pdfRow(
+                    "Application Rating",
+                    billingData!["rating"] != null
+                        ? "${billingData!["rating"]} ★"
+                        : "N/A",
+                  ),
+                  _pdfRow(
+                    "Amount Due",
+                    billingData!["amount"] != null
+                        ? "₦${billingData!["amount"]}"
+                        : "₦0",
+                  ),
+                  _pdfRow(
+                    "Issue Date",
+                    billingData!["issue_date"]?.toString(),
+                  ),
+                  _pdfRow(
+                    "Due Date",
+                    billingData!["due_date"]?.toString(),
+                  ),
+                  pw.SizedBox(
+                    height: 35,
+                  ),
+                  pw.Text(
+                    "Please complete payment before the due date to avoid delays. Your application will be processed once payment is confirmed.",
+                    style: const pw.TextStyle(
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         ),
       );
 
       final directory = await getApplicationDocumentsDirectory();
-      final file = File("${directory.path}/billing.pdf");
 
-      await file.writeAsBytes(await pdf.save());
+      final file = File(
+        "${directory.path}/billing_summary_${widget.serviceId}.pdf",
+      );
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("PDF saved at ${file.path}")),
+      final bytes = await pdf.save();
+
+      await file.writeAsBytes(
+        bytes,
+      );
+
+      if (!mounted) return;
+
+      _showSuccess(
+        "PDF exported successfully\n${file.path}",
       );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Failed to save PDF")),
+      if (!mounted) return;
+
+      _showError(
+        "Failed to export PDF",
       );
+    } finally {
+      if (!mounted) return;
+
+      setState(() {
+        isExportingPdf = false;
+      });
     }
   }
 
-  /* ===============================
-     EXPORT AS JPEG
-  ================================= */
+  /// =====================================================
+  /// EXPORT IMAGE
+  /// =====================================================
+
   Future<void> exportJPEG() async {
     try {
-      await Future.delayed(const Duration(milliseconds: 100));
+      setState(() {
+        isExportingImage = true;
+      });
 
-      final boundary = _globalKey.currentContext!.findRenderObject()
+      await Future.delayed(
+        const Duration(
+          milliseconds: 150,
+        ),
+      );
+
+      final boundary = repaintKey.currentContext!.findRenderObject()
           as RenderRepaintBoundary;
 
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      final ui.Image image = await boundary.toImage(
+        pixelRatio: 3,
+      );
+
+      final byteData = await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
 
       if (byteData == null) {
-        throw Exception("Failed to convert image");
+        throw Exception(
+          "Unable to generate image",
+        );
       }
 
-      final pngBytes = byteData.buffer.asUint8List();
+      final Uint8List pngBytes = byteData.buffer.asUint8List();
 
-      final directory = Directory("/storage/emulated/0/Download");
-      final file = File("${directory.path}/billing.png");
-      await file.writeAsBytes(pngBytes);
+      final directory = Directory(
+        "/storage/emulated/0/Download",
+      );
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("JPEG Saved at ${file.path}")),
+      final file = File(
+        "${directory.path}/billing_summary_${widget.serviceId}.png",
+      );
+
+      await file.writeAsBytes(
+        pngBytes,
+      );
+
+      if (!mounted) return;
+
+      _showSuccess(
+        "Image exported successfully\n${file.path}",
       );
     } catch (e) {
-      ///etc
+      if (!mounted) return;
+
+      _showError(
+        "Failed to export image",
+      );
+    } finally {
+      if (!mounted) return;
+
+      setState(() {
+        isExportingImage = false;
+      });
     }
   }
 
+  /// =====================================================
+  /// SUCCESS MESSAGE
+  /// =====================================================
+
+  void _showSuccess(
+    String message,
+  ) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+        ),
+        backgroundColor: Colors.green,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  /// =====================================================
+  /// ERROR MESSAGE
+  /// =====================================================
+
+  void _showError(
+    String message,
+  ) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message.replaceAll(
+            "Exception:",
+            "",
+          ),
+        ),
+        backgroundColor: Colors.red,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  /// =====================================================
+  /// BUILD
+  /// =====================================================
+
   @override
-  Widget build(BuildContext context) {
-    if (billingData == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+  Widget build(
+    BuildContext context,
+  ) {
+    final theme = Theme.of(context);
+
+    final colors = theme.colorScheme;
+
+    /// LOADING
+
+    if (isLoading) {
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: const Center(
+          child: CircularProgressIndicator(),
+        ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text("Billing Summary"),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
-        elevation: 0,
+    /// EMPTY
 
-        /// 🔥 OVERRIDE BACK BUTTON
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              "/agentHome", // ✅ your route
-              (route) => false,
-            );
-          },
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: RepaintBoundary(
-          key: _globalKey,
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(20),
-            ),
+    if (billingData == null) {
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(15),
-                  child: Image.asset(
-                    "assets/images/hotel.jpg",
-                    fit: BoxFit.cover,
-                  ),
+                const Icon(
+                  Icons.error_outline,
+                  size: 70,
+                  color: Colors.red,
                 ),
                 const SizedBox(height: 20),
-                _row("Reference ID", billingData!["reference_id"]),
-                _row("Hotel name", billingData!["hotel_name"]),
-                _row(
-                    "Application Rating",
-                    billingData!["rating"] != null
-                        ? "${billingData!["rating"]} ★"
-                        : "N/A"),
-                _row(
-                    "Amount Due",
-                    billingData!["amount"] != null
-                        ? "₦${billingData!["amount"]}"
-                        : "₦0"),
-                _row("Issue Date", billingData!["issue_date"]),
-                _row("Due Date", billingData!["due_date"]),
-                const SizedBox(height: 30),
                 const Text(
-                  "Please pay before the due date to avoid delays.\n"
-                  "Your application will be fully processed once payment is confirmed.\n"
-                  "A payment receipt will be emailed automatically.",
-                  style: TextStyle(color: Colors.grey),
-                ),
-                const SizedBox(height: 30),
-                ElevatedButton(
-                  onPressed: exportPDF,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xff1EA7D7),
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(double.infinity, 55),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
+                  "Billing Failed",
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
                   ),
-                  child: const Text("PDF"),
                 ),
-                const SizedBox(height: 15),
-                OutlinedButton(
-                  onPressed: exportJPEG,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 55),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
+                const SizedBox(height: 14),
+                Text(
+                  "Offline billing data could not be generated.\n\nCheck console logs for exact error.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: Colors.grey.shade700,
                   ),
-                  child: const Text("JPEG"),
                 ),
               ],
             ),
           ),
         ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        elevation: 0,
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
+        title: const Text(
+          "Billing Summary",
+        ),
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back,
+          ),
+          onPressed: () {
+            Navigator.pushNamedAndRemoveUntil(
+              context,
+              "/agentHome",
+              (route) => false,
+            );
+          },
+        ),
+      ),
+      body: Column(
+        children: [
+          /// =================================================
+          /// OFFLINE BANNER
+          /// =================================================
+
+          OfflineBanner(
+            isOffline: isOffline,
+          ),
+
+          /// =================================================
+          /// BODY
+          /// =================================================
+
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(
+                20,
+              ),
+              child: RepaintBoundary(
+                key: repaintKey,
+                child: Column(
+                  children: [
+                    /// =========================================
+                    /// BILLING CARD
+                    /// =========================================
+
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(
+                        22,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(
+                          28,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: 0.05,
+                            ),
+                            blurRadius: 14,
+                            offset: const Offset(
+                              0,
+                              4,
+                            ),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          /// IMAGE
+
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              20,
+                            ),
+                            child: Image.asset(
+                              "assets/images/hotel.jpg",
+                              width: double.infinity,
+                              height: 180,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+
+                          const SizedBox(
+                            height: 24,
+                          ),
+
+                          /// HEADER
+
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      "Application Billing",
+                                      style: TextStyle(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(
+                                      height: 6,
+                                    ),
+                                    Text(
+                                      "Review your billing and payment information",
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: colors.onSurface.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(
+                                    0xff1EA7D7,
+                                  ).withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    30,
+                                  ),
+                                ),
+                                child: const Text(
+                                  "Pending",
+                                  style: TextStyle(
+                                    color: Color(
+                                      0xff1EA7D7,
+                                    ),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(
+                            height: 28,
+                          ),
+
+                          /// ROWS
+
+                          billingRow(
+                            title: "Reference ID",
+                            value: billingData!["reference_id"],
+                          ),
+
+                          billingRow(
+                            title: "Hotel Name",
+                            value: billingData!["hotel_name"],
+                          ),
+
+                          billingRow(
+                            title: "Application Rating",
+                            value: isOffline
+                                ? "Will be generated after sync"
+                                : (billingData!["rating"] != null
+                                    ? "${billingData!["rating"]} ★"
+                                    : "Pending"),
+                          ),
+
+                          billingRow(
+                            title: "Amount Due",
+                            value: isOffline
+                                ? "Will be generated after sync"
+                                : (billingData!["amount"] != null
+                                    ? "₦${billingData!["amount"]}"
+                                    : "Pending"),
+                            isAmount: !isOffline,
+                          ),
+
+                          billingRow(
+                            title: "Issue Date",
+                            value: billingData!["issue_date"],
+                          ),
+
+                          billingRow(
+                            title: "Due Date",
+                            value: billingData!["due_date"],
+                          ),
+
+                          const SizedBox(
+                            height: 28,
+                          ),
+
+                          /// NOTICE
+
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(
+                              18,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.orange.withValues(
+                                alpha: 0.08,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                18,
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.info_outline,
+                                  color: Colors.orange,
+                                ),
+                                const SizedBox(
+                                  width: 12,
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    "Please complete payment before the due date to avoid delays. Your application will be processed once payment is confirmed.",
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      height: 1.6,
+                                      color: colors.onSurface.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 24,
+                    ),
+
+                    /// =========================================
+                    /// EXPORT PDF
+                    /// =========================================
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 58,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          elevation: 0,
+                          backgroundColor: const Color(
+                            0xff1EA7D7,
+                          ),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              18,
+                            ),
+                          ),
+                        ),
+                        onPressed: isExportingPdf ? null : exportPDF,
+                        icon: isExportingPdf
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.picture_as_pdf,
+                              ),
+                        label: Text(
+                          isExportingPdf ? "Generating PDF..." : "Export PDF",
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 14,
+                    ),
+
+                    /// =========================================
+                    /// EXPORT IMAGE
+                    /// =========================================
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 56,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              18,
+                            ),
+                          ),
+                        ),
+                        onPressed: isExportingImage ? null : exportJPEG,
+                        icon: isExportingImage
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.image_outlined,
+                              ),
+                        label: Text(
+                          isExportingImage
+                              ? "Generating Image..."
+                              : "Export JPEG",
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 24,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _row(String title, dynamic value) {
+  /// =====================================================
+  /// BILLING ROW
+  /// =====================================================
+
+  Widget billingRow({
+    required String title,
+    required dynamic value,
+    bool isAmount = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+
     final displayValue = value?.toString() ?? "N/A";
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        vertical: 14,
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
-          Flexible(
-            child: Text(displayValue, textAlign: TextAlign.right),
-          )
+          Expanded(
+            flex: 4,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurface.withValues(
+                  alpha: 0.65,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 5,
+            child: Text(
+              displayValue,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: isAmount ? FontWeight.bold : FontWeight.w600,
+                color: isAmount
+                    ? const Color(
+                        0xff1EA7D7,
+                      )
+                    : colors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// =====================================================
+  /// PDF ROW
+  /// =====================================================
+
+  pw.Widget _pdfRow(
+    String title,
+    String? value,
+  ) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(
+        bottom: 14,
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(
+            title,
+            style: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+          pw.Text(
+            value ?? "N/A",
+          ),
         ],
       ),
     );

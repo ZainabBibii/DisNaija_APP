@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 class PaymentSuccessScreen extends StatefulWidget {
   final Map bookingData;
@@ -26,111 +25,68 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
   final GlobalKey _ticketKey = GlobalKey();
 
   // ===========================
-  // Permission Request
-  // ===========================
-  Future<bool> _requestStoragePermission() async {
-    if (Platform.isAndroid) {
-      final status = await Permission.photos.request();
-
-      if (status.isGranted) return true;
-
-      if (status.isPermanentlyDenied) {
-        _showPermissionDialog();
-      }
-
-      return false;
-    }
-    return true;
-  }
-
-  // ===========================
-  // Permission Dialog
-  // ===========================
-  void _showPermissionDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text("Permission Required"),
-        content: const Text(
-          "Storage permission is required to save your ticket. Please allow access in settings.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              openAppSettings();
-            },
-            child: const Text("Open Settings"),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ===========================
   // Save & Share Ticket
   // ===========================
   Future<void> saveAndShareTicket() async {
-    try {
-      // Ask permission first
-      bool granted = await _requestStoragePermission();
-      if (!granted) return;
-
-      await Future.delayed(const Duration(milliseconds: 100));
-
-      final boundary =
-          _ticketKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
-
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData =
-          await image.toByteData(format: ui.ImageByteFormat.png);
-
-      if (byteData == null) {
-        throw Exception("Image conversion failed");
-      }
-
-      final pngBytes = byteData.buffer.asUint8List();
-
-      // Save to Downloads
-      final downloadsDir = Directory("/storage/emulated/0/Download");
-
-      final file = File(
-        "${downloadsDir.path}/booking_${widget.bookingData["booking_reference"] ?? DateTime.now().millisecondsSinceEpoch}.png",
-      );
-
-      await file.writeAsBytes(pngBytes);
-
-      // Save to temp for sharing
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File("${tempDir.path}/shared_ticket.png");
-      await tempFile.writeAsBytes(pngBytes);
-
-      // Open Share Sheet
-      await Share.shareXFiles(
-        [XFile(tempFile.path)],
-        text: "Here is my booking ticket",
-      );
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Ticket saved to Downloads & ready to share"),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Failed to save/share ticket"),
-        ),
-      );
+  try {
+    if (_ticketKey.currentContext == null) {
+      return;
     }
+
+    await Future.delayed(
+      const Duration(milliseconds: 100),
+    );
+
+    final boundary =
+        _ticketKey.currentContext!.findRenderObject()
+            as RenderRepaintBoundary;
+
+    final image = await boundary.toImage(
+      pixelRatio: 3.0,
+    );
+
+    final byteData = await image.toByteData(
+      format: ui.ImageByteFormat.png,
+    );
+
+    if (byteData == null) {
+      throw Exception("Image conversion failed");
+    }
+
+    final pngBytes = byteData.buffer.asUint8List();
+
+    final tempDir = await getTemporaryDirectory();
+
+    final file = File(
+      "${tempDir.path}/booking_${widget.bookingData["booking_reference"] ?? DateTime.now().millisecondsSinceEpoch}.png",
+    );
+
+    await file.writeAsBytes(pngBytes);
+
+    await Share.shareXFiles(
+      [XFile(file.path)],
+      subject: "Booking Ticket",
+      text:
+          "Booking Reference: ${widget.bookingData["booking_reference"] ?? ""}",
+    );
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("Ticket ready to share"),
+      ),
+    );
+  } catch (e) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("Failed to generate ticket"),
+      ),
+    );
   }
+}
 
   // ===========================
   // UI
