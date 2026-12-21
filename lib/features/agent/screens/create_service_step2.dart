@@ -623,7 +623,7 @@ class _CreateServiceStep2State
             ),
 
             const Text(
-              "No Additional Fields",
+              "No additional information is needed for this category.",
               style: TextStyle(
                 fontSize: 22,
                 fontWeight:

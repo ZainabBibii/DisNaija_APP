@@ -6,6 +6,7 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 
 import 'billing_summary_screen.dart';
+import '../../../core/utils/user_message.dart';
 
 class CongratulationsScreen extends StatefulWidget {
   final dynamic serviceId;
@@ -112,9 +113,7 @@ class _CongratulationsScreenState
         context,
       ).showSnackBar(
         SnackBar(
-          content: Text(
-            e.toString(),
-          ),
+          content: Text(userMessage(e)),
           backgroundColor: Colors.red,
           behavior:
               SnackBarBehavior.floating,

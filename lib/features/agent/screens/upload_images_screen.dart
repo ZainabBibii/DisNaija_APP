@@ -10,6 +10,7 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 
 import 'congratulations_screen.dart';
+import '../../../core/utils/user_message.dart';
 
 class UploadImagesScreen extends StatefulWidget {
   final int serviceId;
@@ -197,12 +198,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
         },
       );
     } catch (e) {
-      _showError(
-        e.toString().replaceAll(
-              "Exception:",
-              "",
-            ),
-      );
+      _showError(userMessage(e));
     } finally {
       if (mounted) {
         setState(() {

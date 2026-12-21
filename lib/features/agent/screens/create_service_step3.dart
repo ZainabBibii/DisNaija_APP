@@ -9,6 +9,7 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 
 import 'classification_screen.dart';
+import '../../../core/utils/user_message.dart';
 
 class CreateServiceStep3 extends StatefulWidget {
   final Map<String, dynamic> step1Data;
@@ -285,10 +286,7 @@ class _CreateServiceStep3State extends State<CreateServiceStep3> {
     } catch (e) {
       if (!mounted) return;
 
-      String message = e.toString().replaceAll(
-            "Exception:",
-            "",
-          );
+      String message = userMessage(e);
 
       if (message.contains(
         "Email already exists",

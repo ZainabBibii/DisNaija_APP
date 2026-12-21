@@ -11,6 +11,7 @@ import 'api_service.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'local_storage_service.dart';
+import '../utils/user_message.dart';
 
 class SyncService {
   static const uuid = Uuid();
@@ -37,9 +38,7 @@ class SyncService {
     if (e is SocketException || e is TimeoutException) {
       return "No connection to the server. It will be retried.";
     }
-    var text = e.toString().replaceAll("Exception: ", "").trim();
-    if (text.length > 160) text = "${text.substring(0, 160)}…";
-    return text;
+    return userMessage(e, fallback: "Could not sync this item. It will be retried.");
   }
 
   /// Agent pressed "Retry sync": give every failed item a fresh set of attempts.

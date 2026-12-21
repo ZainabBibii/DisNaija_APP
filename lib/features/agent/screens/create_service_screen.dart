@@ -10,6 +10,7 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 import 'create_service_step2.dart';
+import '../../../core/utils/user_message.dart';
 
 class CreateServiceStep1 extends StatefulWidget {
   const CreateServiceStep1({
@@ -339,9 +340,7 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            e.toString(),
-          ),
+          content: Text(userMessage(e)),
         ),
       );
     }

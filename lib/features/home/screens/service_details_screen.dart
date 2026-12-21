@@ -332,7 +332,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
 
                                       if (rooms.isEmpty) {
                                         return Text(
-                                          "No rooms available",
+                                          "No rooms are available for booking at the moment.",
                                           style: TextStyle(
                                               color: Theme.of(context)
                                                   .colorScheme
@@ -1134,7 +1134,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
 
   Future<void> _drawRoute(LatLng origin, LatLng destination) async {
     final url =
-        "https://dis-naija.com/api/public/get_route.php"
+        "$baseUrl/get_route.php"
         "?origin=${origin.latitude},${origin.longitude}"
         "&destination=${destination.latitude},${destination.longitude}"
         "&mode=$_travelMode";
@@ -1619,7 +1619,7 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
 
   Future<void> _drawRoute(LatLng origin, LatLng destination) async {
     final uri = Uri.parse(
-            "https://dis-naija.com/api/public/get_route.php")
+            "$baseUrl/get_route.php")
         .replace(queryParameters: {
       "origin": "${origin.latitude},${origin.longitude}",
       "destination": "${destination.latitude},${destination.longitude}",

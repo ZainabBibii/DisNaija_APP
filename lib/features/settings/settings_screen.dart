@@ -6,6 +6,7 @@ import '../../main.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import '../../core/utils/user_message.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -104,7 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
+        SnackBar(content: Text(userMessage(e))),
       );
     }
 
@@ -155,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               } catch (e) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(e.toString().replaceFirst("Exception: ", ""))),
+                  SnackBar(content: Text(userMessage(e))),
                 );
               }
 
@@ -222,7 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               } catch (e) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(e.toString().replaceFirst("Exception: ", ""))),
+                  SnackBar(content: Text(userMessage(e))),
                 );
               }
 

@@ -10,6 +10,7 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 
 import 'upload_images_screen.dart';
+import '../../../core/utils/user_message.dart';
 
 class ClassificationScreen extends StatefulWidget {
   final int serviceId;
@@ -209,9 +210,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
         loading = false;
       });
 
-      _showError(
-        e.toString(),
-      );
+      _showError(userMessage(e));
     }
   }
 
@@ -370,9 +369,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      _showError(
-        e.toString(),
-      );
+      _showError(userMessage(e));
     } finally {
       if (mounted) {
         setState(() {
@@ -444,7 +441,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
             const Expanded(
               child: Center(
                 child: Text(
-                  "No questions available",
+                  "No questions are available for this category yet.",
                 ),
               ),
             ),

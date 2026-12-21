@@ -8,6 +8,7 @@ import '../../../core/services/auth_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/widgets/partner_logos_strip.dart';
 import 'widgets/home_header_logged_in.dart';
+import '../../core/utils/user_message.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -382,7 +383,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                         if (!snapshot.hasData || snapshot.data!.isEmpty) {
                           return Text(
-                            "No nearby hotels found",
+                            "No hospitality services found near your location.",
                             style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -472,7 +473,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   return SliverToBoxAdapter(
                     child: Center(
                       child: Text(
-                        "No recommended hotels",
+                        "No recommendations available right now.",
                         style: TextStyle(
                             color: Theme.of(context)
                                 .colorScheme
@@ -648,7 +649,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   children: [
                     Text(
-                      snapshot.error.toString().replaceFirst("Exception: ", ""),
+                      userMessage(snapshot.error!),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: colors.onSurface.withValues(alpha: 0.7),

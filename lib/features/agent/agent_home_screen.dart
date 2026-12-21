@@ -723,7 +723,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                   ),
                                   Center(
                                     child: Text(
-                                      "No services found",
+                                      "No businesses found.",
                                     ),
                                   ),
                                 ],
@@ -1157,7 +1157,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     }
 
     return Image.network(
-      "https://dis-naija.com$image",
+      "$siteRoot$image",
       width: 60,
       height: 60,
       fit: BoxFit.cover,

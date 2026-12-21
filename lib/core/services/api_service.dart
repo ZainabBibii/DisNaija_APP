@@ -8,11 +8,14 @@ import 'local_storage_service.dart';
 import 'sync_service.dart';
 import 'connectivity_service.dart';
 
-const baseUrl = "https://dis-naija.com/api/public";
+/// Every API address is built from these, so the server moves in one place.
+const siteRoot = "https://dis-naija.com";
+const apiRoot = "$siteRoot/api";
+const baseUrl = "$apiRoot/public";
 
-const authBaseUrl = "https://dis-naija.com/api/auth/";
+const authBaseUrl = "$apiRoot/auth";
 
-const agentBaseUrl = "https://dis-naija.com/api/agent/";
+const agentBaseUrl = "$apiRoot/agent/";
 
 /// An HTTP error with the server's JSON message and machine-readable code.
 /// toString() keeps the old `Server error <code>: <body>` text so existing
@@ -113,7 +116,7 @@ class ApiService {
   /// SMALL HELPERS
   /// =====================================================
 
-  static const String siteUrl = "https://dis-naija.com";
+  static const String siteUrl = siteRoot;
 
   /// Server sends numbers as ints, older responses as strings.
   static int toInt(dynamic v, [int fallback = 0]) {
@@ -665,7 +668,7 @@ class ApiService {
     String password,
   ) async {
     final response = await _retryRequest(() => http.post(
-          Uri.parse("https://dis-naija.com/api/auth/register.php"),
+          Uri.parse("$apiRoot/auth/register.php"),
           headers: {"Content-Type": "application/json"},
           body: jsonEncode({
             "full_name": name,
@@ -700,7 +703,7 @@ class ApiService {
   }) async {
     final response = await _retryRequestAllowingErrors(() => http.post(
           Uri.parse(
-            "https://dis-naija.com/api/user/update_profile.php",
+            "$apiRoot/user/update_profile.php",
           ),
           headers: {"Content-Type": "application/json"},
           body: jsonEncode({
@@ -724,7 +727,7 @@ class ApiService {
   static Future<void> changePassword(
       String token, String oldPass, String newPass) async {
     final response = await _retryRequestAllowingErrors(() => http.post(
-          Uri.parse("https://dis-naija.com/api/user/change_password.php"),
+          Uri.parse("$apiRoot/user/change_password.php"),
           headers: {"Content-Type": "application/json"},
           body: jsonEncode({
             "token": token,
@@ -769,7 +772,7 @@ class ApiService {
       final response = await _retryRequest(
         () => http.post(
           Uri.parse(
-            "https://dis-naija.com/api/user/get_profile.php",
+            "$apiRoot/user/get_profile.php",
           ),
           headers: {
             "Content-Type": "application/json",
@@ -841,7 +844,7 @@ class ApiService {
       final request = http.MultipartRequest(
         'POST',
         Uri.parse(
-          "https://dis-naija.com/api/user/upload_profile_image.php",
+          "$apiRoot/user/upload_profile_image.php",
         ),
       );
 
@@ -907,7 +910,7 @@ class ApiService {
       final response = await _retryRequest(
         () => http.post(
           Uri.parse(
-            "https://dis-naija.com/api/services/get_room_categories.php",
+            "$apiRoot/services/get_room_categories.php",
           ),
           headers: {
             "Content-Type": "application/json",
@@ -954,7 +957,7 @@ class ApiService {
 
   static Future<List<dynamic>> fetchPaymentGateways() {
     return _fetchListWithCache(
-      uri: Uri.parse("https://dis-naija.com/api/payments/get_gateways.php"),
+      uri: Uri.parse("$apiRoot/payments/get_gateways.php"),
       readCache: () => _cachedList("payment_gateways"),
       writeCache: (data) => LocalStorageService.save("payment_gateways", data),
       emptyError: "Payment methods could not be loaded. Check your connection and try again.",
@@ -1207,57 +1210,6 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> getServiceDetailsForAgent(
-    int serviceId,
-  ) async {
-    try {
-      final token = await AuthService.getToken();
-
-      final response = await _retryRequest(
-        () => http.post(
-          Uri.parse(
-            "${agentBaseUrl}get_service_details.php",
-          ),
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: jsonEncode({
-            "token": token,
-            "service_id": serviceId,
-          }),
-        ),
-      );
-
-      final data = safeJsonDecode(response.body);
-
-      if (data["status"] != true) {
-        throw Exception(
-          data["message"] ?? "Failed to load service details",
-        );
-      }
-
-      /// CACHE
-      await LocalStorageService.saveAgentServiceDetails(
-        serviceId,
-        data["data"],
-      );
-
-      return data["data"];
-    } catch (e) {
-      final cached = LocalStorageService.getAgentServiceDetails(
-        serviceId,
-      );
-
-      if (cached != null) {
-        return cached;
-      }
-
-      throw Exception(
-        "No offline service details found",
-      );
-    }
-  }
-
   static Future<Map<String, dynamic>> getBillingSummary(
     int serviceId,
   ) async {
@@ -1450,7 +1402,7 @@ class ApiService {
 
     final response = await http
         .post(
-          Uri.parse("https://dis-naija.com/api/payments/create_payment.php"),
+          Uri.parse("$apiRoot/payments/create_payment.php"),
           headers: {
             "Content-Type": "application/json",
             "Authorization": "Bearer $token",
@@ -1484,7 +1436,7 @@ class ApiService {
     }
 
     final response = await _retryRequestAllowingErrors(() => http.post(
-          Uri.parse("https://dis-naija.com/api/payments/verify_payment.php"),
+          Uri.parse("$apiRoot/payments/verify_payment.php"),
           headers: {
             "Content-Type": "application/json",
             "Authorization": "Bearer $token",
@@ -1853,7 +1805,7 @@ class ApiService {
       /// ============================================
 
       final businessName =
-          service["business_name"] ?? service["hotel_name"] ?? "Unknown Hotel";
+          service["business_name"] ?? service["hotel_name"] ?? "Unnamed business";
 
       /// ============================================
       /// RATING
@@ -2067,7 +2019,7 @@ static Future<Map<String, dynamic>> validateAbssin({
   final response = await _retryRequest(
     () => http.post(
       Uri.parse(
-        "https://dis-naija.com/api/edric_validate_customer.php",
+        "$apiRoot/edric_validate_customer.php",
       ),
       headers: {
         "Content-Type": "application/json",
@@ -2136,7 +2088,7 @@ static Future<Map<String, dynamic>>
   final response = await _retryRequest(
     () => http.post(
       Uri.parse(
-        "https://dis-naija.com/api/edric_create_individual.php",
+        "$apiRoot/edric_create_individual.php",
       ),
       headers: {
         "Content-Type": "application/json",
@@ -2219,7 +2171,7 @@ static Future<Map<String, dynamic>>
   final response = await _retryRequest(
     () => http.post(
       Uri.parse(
-        "https://dis-naija.com/api/edric_create_non_individual.php",
+        "$apiRoot/edric_create_non_individual.php",
       ),
       headers: {
         "Content-Type": "application/json",

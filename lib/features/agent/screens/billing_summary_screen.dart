@@ -16,6 +16,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/connectivity_service.dart';
 
 import '../../../core/widgets/offline_banner.dart';
+import '../../../core/utils/user_message.dart';
 
 class BillingSummaryScreen extends StatefulWidget {
   final int serviceId;
@@ -143,9 +144,7 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
         isLoading = false;
       });
 
-      _showError(
-        e.toString(),
-      );
+      _showError(userMessage(e));
     }
   }
 
@@ -195,7 +194,7 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
                     "Application Rating",
                     billingData!["rating"] != null
                         ? "${billingData!["rating"]} ★"
-                        : "N/A",
+                        : kNotAvailable,
                   ),
                   _pdfRow(
                     "Amount Due",
@@ -782,7 +781,7 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
   }) {
     final colors = Theme.of(context).colorScheme;
 
-    final displayValue = value?.toString() ?? "N/A";
+    final displayValue = orNotAvailable(value);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -847,7 +846,7 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
             ),
           ),
           pw.Text(
-            value ?? "N/A",
+            value ?? kNotAvailable,
           ),
         ],
       ),

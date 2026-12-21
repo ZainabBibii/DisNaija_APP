@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../../core/utils/user_message.dart';
 
 class PaymentSuccessScreen extends StatefulWidget {
   final Map bookingData;
@@ -144,14 +145,14 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "Booking Ref: ${widget.bookingData["booking_reference"]?.toString() ?? "N/A"}",
+                        "Booking Ref: ${orNotAvailable(widget.bookingData["booking_reference"])}",
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 10),
-                      Text("Check In: ${widget.bookingData["check_in"]?.toString() ?? "N/A"}"),
-                      Text("Check Out: ${widget.bookingData["check_out"]?.toString() ?? "N/A"}"),
+                      Text("Check In: ${orNotAvailable(widget.bookingData["check_in"])}"),
+                      Text("Check Out: ${orNotAvailable(widget.bookingData["check_out"])}"),
                       const SizedBox(height: 10),
-                      Text("Customer: ${widget.bookingData["name"]?.toString() ?? "N/A"}"),
+                      Text("Customer: ${orNotAvailable(widget.bookingData["name"])}"),
                       Text("Guests: ${widget.bookingData["guests"]?.toString() ?? "0"}"),
                       if (widget.bookingData["rooms"] != null)
                         Text("Rooms: ${widget.bookingData["rooms"]}"),
@@ -167,7 +168,7 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
                       const Divider(height: 30),
                       const Text("Hotel Overview", style: TextStyle(fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
-                      Text(widget.service["description"]?.toString() ?? "No description"),
+                      Text(widget.service["description"]?.toString() ?? "No description provided."),
                       const Divider(height: 30),
                       Row(
                         children: [
@@ -194,7 +195,7 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  "Room Category: ${widget.room["room_name"]?.toString() ?? "N/A"}",
+                                  "Room Category: ${orNotAvailable(widget.room["room_name"])}",
                                 ),
                               ],
                             ),

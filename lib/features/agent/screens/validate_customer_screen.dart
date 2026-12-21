@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/auth_service.dart';
 import 'create_service_screen.dart';
+import '../../../core/utils/user_message.dart';
 
 /// =====================================================================
 /// VALIDATE CUSTOMER SCREEN
@@ -194,7 +195,7 @@ class _ValidateCustomerScreenState extends State<ValidateCustomerScreen> {
       setState(() {
         validating = false;
 
-        errorMessage = e.toString().replaceFirst("Exception: ", "");
+        errorMessage = userMessage(e);
       });
     }
   }
@@ -886,12 +887,7 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            e.toString().replaceFirst(
-                  "Exception: ",
-                  "",
-                ),
-          ),
+          content: Text(userMessage(e)),
         ),
       );
     }
