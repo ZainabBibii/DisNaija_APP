@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_network_image.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/api_service.dart';
 import '../../main.dart';
@@ -291,20 +292,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Center(
                   child: GestureDetector(
                     onTap: pickAndUploadImage,
-                    child: CircleAvatar(
+                    child: AppAvatar(
+                      url: user!["profile_image"],
                       radius: 45,
                       backgroundColor: colors.primary,
-                      backgroundImage: user!["profile_image"] != null &&
-                              user!["profile_image"].toString().isNotEmpty
-                          ? NetworkImage(
-                              "https://dis-naija.com${user!["profile_image"]}",
-                            )
-                          : null,
-                      child: user!["profile_image"] == null ||
-                              user!["profile_image"].toString().isEmpty
-                          ? Icon(Icons.camera_alt,
-                              size: 35, color: colors.onPrimary)
-                          : null,
+                      fallback: Icon(Icons.camera_alt,
+                          size: 35, color: colors.onPrimary),
                     ),
                   ),
                 ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/app_network_image.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../payment/screens/payment_method_screen.dart';
 import '../../../core/services/auth_service.dart';
@@ -106,9 +107,8 @@ class _BookingScreenState extends State<BookingScreen> {
                     /// MAIN IMAGE
                     Positioned.fill(
                       child: images.isNotEmpty
-                          ? Image.network(
+                          ? AppNetworkImage(
                               images[_currentIndex.clamp(0, images.length - 1)],
-                              fit: BoxFit.cover,
                             )
                           : Container(
                               color: Theme.of(context).colorScheme.surface,
@@ -230,10 +230,7 @@ class _BookingScreenState extends State<BookingScreen> {
                                   ),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(16),
-                                    child: Image.network(
-                                      images[index],
-                                      fit: BoxFit.cover,
-                                    ),
+                                    child: AppNetworkImage(images[index]),
                                   ),
                                 ),
                               );
@@ -407,11 +404,10 @@ class _BookingScreenState extends State<BookingScreen> {
                               borderRadius: BorderRadius.circular(20),
                               child: Stack(
                                 children: [
-                                  Image.network(
-                                    imageUrl.toString(),
+                                  AppNetworkImage(
+                                    imageUrl,
                                     width: 180,
                                     height: 150,
-                                    fit: BoxFit.cover,
                                   ),
                                   Positioned(
                                     bottom: 10,

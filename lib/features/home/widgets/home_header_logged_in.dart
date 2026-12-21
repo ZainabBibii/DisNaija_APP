@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../main.dart';
+import '../../../core/widgets/app_network_image.dart';
 
 class HomeHeaderLoggedIn extends StatelessWidget {
   final Map<String, dynamic> user;
@@ -49,27 +50,14 @@ class HomeHeaderLoggedIn extends StatelessWidget {
                           },
                           child: Row(
                             children: [
-                              CircleAvatar(
+                              AppAvatar(
+                                url: user["profile_image"],
                                 radius: 22,
                                 backgroundColor: const Color(0xFF0BBAF9),
-                                backgroundImage:
-                                    (user["profile_image"] != null &&
-                                            user["profile_image"]
-                                                .toString()
-                                                .isNotEmpty)
-                                        ? NetworkImage(
-                                            "https://dis-naija.com${user["profile_image"]}",
-                                          )
-                                        : null,
-                                child: (user["profile_image"] == null ||
-                                        user["profile_image"]
-                                            .toString()
-                                            .isEmpty)
-                                    ? Icon(
-                                        Icons.person,
-                                        color: colors.onPrimary,
-                                      )
-                                    : null,
+                                fallback: Icon(
+                                  Icons.person,
+                                  color: colors.onPrimary,
+                                ),
                               ),
                               const SizedBox(width: 12),
                               Column(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/app_network_image.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/theme/app_colors.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -549,21 +550,16 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                           ),
                           child: Row(
                             children: [
-                              CircleAvatar(
+                              AppAvatar(
+                                url: service["owner_image"],
                                 radius: 30,
                                 backgroundColor: Theme.of(context)
                                     .colorScheme
                                     .onSurface
                                     .withValues(alpha: 0.2),
-                                backgroundImage: service["owner_image"] != null
-                                    ? NetworkImage(service["owner_image"])
-                                    : null,
-                                child: service["owner_image"] == null
-                                    ? Icon(Icons.person,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface)
-                                    : null,
+                                fallback: Icon(Icons.person,
+                                    color:
+                                        Theme.of(context).colorScheme.onSurface),
                               ),
                               const SizedBox(width: 16),
                               Expanded(
@@ -826,10 +822,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: Image.network(
-                          images[index],
-                          fit: BoxFit.cover,
-                        ),
+                        child: AppNetworkImage(images[index]),
                       ),
                     ),
                   );
@@ -862,10 +855,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                 children: [
                   /// IMAGE
                   Positioned.fill(
-                    child: Image.network(
-                      images[index],
-                      fit: BoxFit.cover,
-                    ),
+                    child: AppNetworkImage(images[index]),
                   ),
 
                   /// HEART ICON

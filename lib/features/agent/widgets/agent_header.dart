@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/app_network_image.dart';
 import '../../../routes/app_routes.dart';
 import '../../../main.dart';
 
@@ -23,21 +24,15 @@ class AgentHeader extends StatelessWidget {
           onTap: () {
             Navigator.pushNamed(context, AppRoutes.settings);
           },
-          child: CircleAvatar(
+          child: AppAvatar(
+            url: hasImage ? profileImage : null,
             radius: 28,
             backgroundColor: Theme.of(context).colorScheme.onSurface,
-            backgroundImage: hasImage
-                ? NetworkImage(
-                    "https://dis-naija.com$profileImage",
-                  )
-                : null,
-            child: !hasImage
-                ? Icon(
-                    Icons.person,
-                    size: 30,
-                    color: Theme.of(context).colorScheme.surface,
-                  )
-                : null,
+            fallback: Icon(
+              Icons.person,
+              size: 30,
+              color: Theme.of(context).colorScheme.surface,
+            ),
           ),
         ),
 
