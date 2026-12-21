@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/api_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../screens/service_details_screen.dart';
 
@@ -46,14 +47,13 @@ class ServiceCard extends StatelessWidget {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
             child: Builder(
               builder: (context) {
-                final imagePath = service['service_images']?.toString() ??
-                    service['services_images']?.toString() ??
-                    service['image']?.toString() ??
+                final imageUrl = ApiService.absoluteUrl(
+                      service['service_images'] ??
+                          service['services_images'] ??
+                          service['image'] ??
+                          service['company_logo'],
+                    ) ??
                     "";
-
-                final imageUrl = imagePath.toString().startsWith("http")
-                    ? imagePath
-                    : "https://dis-naija.com$imagePath";
 
                 return Image.network(
                   imageUrl,
@@ -84,7 +84,7 @@ class ServiceCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        service['business_name'] ?? "",
+                        service['business_name']?.toString() ?? "",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -99,7 +99,7 @@ class ServiceCard extends StatelessWidget {
                         const Icon(Icons.star, color: Colors.yellow, size: 14),
                         const SizedBox(width: 3),
                         Text(
-                          service['rating']?.toString() ?? "0",
+                          ApiService.toDouble(service['rating']).toStringAsFixed(1),
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 12,
@@ -126,7 +126,9 @@ class ServiceCard extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        "${service['lga_name']}, ${service['state_name']}",
+                        [service['lga_name'], service['state_name']]
+                            .where((e) => e != null && e.toString().isNotEmpty)
+                            .join(", "),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -140,6 +142,19 @@ class ServiceCard extends StatelessWidget {
                     ),
                   ],
                 ),
+
+                /// PRICE (lowest room rate)
+                if (ApiService.toDouble(service['min_price']) > 0) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    "From ₦${_formatMoney(ApiService.toDouble(service['min_price']))} / night",
+                    style: const TextStyle(
+                      color: Color(0xFF0BBAF9),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: 12),
 
@@ -163,7 +178,7 @@ class ServiceCard extends StatelessWidget {
                           context,
                           MaterialPageRoute(
                             builder: (_) => ServiceDetailsScreen(
-                              serviceId: service['id'],
+                              serviceId: ApiService.toInt(service['id']),
                             ),
                           ),
                         );
@@ -184,6 +199,14 @@ class ServiceCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  static String _formatMoney(double value) {
+    final whole = value.round().toString();
+    return whole.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (m) => ",",
     );
   }
 }

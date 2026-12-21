@@ -14,6 +14,33 @@ const authBaseUrl = "https://dis-naija.com/api/auth/";
 
 const agentBaseUrl = "https://dis-naija.com/api/agent/";
 
+/// An HTTP error with the server's JSON message and machine-readable code.
+/// toString() keeps the old `Server error <code>: <body>` text so existing
+/// string checks keep working.
+class ApiHttpException implements Exception {
+  final int statusCode;
+  final String body;
+  final String? errorCode;
+  final String? serverMessage;
+
+  ApiHttpException(this.statusCode, this.body)
+      : errorCode = _field(body, "error_code"),
+        serverMessage = _field(body, "message");
+
+  static String? _field(String body, String key) {
+    try {
+      final decoded = jsonDecode(body.trim());
+      if (decoded is Map && decoded[key] != null) return decoded[key].toString();
+    } catch (_) {}
+    return null;
+  }
+
+  bool get isAuthExpired => statusCode == 401 || errorCode == "AUTH_EXPIRED";
+
+  @override
+  String toString() => "Server error $statusCode: $body";
+}
+
 class ApiService {
   /// =====================================================
   /// SAFE JSON DECODE
@@ -59,11 +86,15 @@ class ApiService {
         }
 
         /// SERVER ERROR
-        throw Exception(
-          "Server error ${response.statusCode}: ${response.body}",
-        );
+        throw ApiHttpException(response.statusCode, response.body);
       } catch (e) {
         attempt++;
+
+        /// 4xx answers are final (bad token, validation, duplicate…):
+        /// retrying only delays the error.
+        if (e is ApiHttpException && e.statusCode < 500) {
+          rethrow;
+        }
 
         /// LAST ATTEMPT FAILED
         if (attempt >= maxAttempts) {
@@ -78,18 +109,65 @@ class ApiService {
     throw Exception("Request failed");
   }
 
-  static Future<List<dynamic>> fetchServices({
+  /// =====================================================
+  /// SMALL HELPERS
+  /// =====================================================
+
+  static const String siteUrl = "https://dis-naija.com";
+
+  /// Server sends numbers as ints, older responses as strings.
+  static int toInt(dynamic v, [int fallback = 0]) {
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v?.toString() ?? "") ?? fallback;
+  }
+
+  static double toDouble(dynamic v, [double fallback = 0]) {
+    if (v is num) return v.toDouble();
+    return double.tryParse(v?.toString() ?? "") ?? fallback;
+  }
+
+  /// Turns "uploads/x.jpg", "/uploads/x.jpg" or a full URL into a full URL.
+  static String? absoluteUrl(dynamic path) {
+    final p = path?.toString().trim() ?? "";
+    if (p.isEmpty || p == "null") return null;
+    if (p.startsWith("http://") || p.startsWith("https://")) return p;
+    return "$siteUrl/${p.startsWith("/") ? p.substring(1) : p}";
+  }
+
+  /// Reads the JSON body of any response (including 4xx/5xx) without throwing.
+  static Map<String, dynamic> _bodyMap(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body.trim());
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return {
+      "status": false,
+      "message": "Server error (${response.statusCode}). Please try again.",
+    };
+  }
+
+  /// =====================================================
+  /// HOSPITALITY SERVICES – PAGINATED
+  /// Returns {"items": List, "meta": {page, per_page, total, total_pages, has_more}}
+  /// =====================================================
+
+  static Future<Map<String, dynamic>> fetchServicesPage({
+    int page = 1,
+    int perPage = 10,
     String? search,
     String? state,
     String? lga,
     String? rating,
     String? category,
   }) async {
+    final cacheKey = "services_page_${page}_${perPage}_${search ?? ""}_${state ?? ""}_${lga ?? ""}_${rating ?? ""}_${category ?? ""}";
+
     try {
-      final uri = Uri.parse(
-        "$baseUrl/services.php",
-      ).replace(
+      final uri = Uri.parse("$baseUrl/services.php").replace(
         queryParameters: {
+          "page": page.toString(),
+          "per_page": perPage.toString(),
           if (search != null && search.isNotEmpty) "search": search,
           if (state != null && state.isNotEmpty) "state": state,
           if (lga != null && lga.isNotEmpty) "lga": lga,
@@ -98,100 +176,176 @@ class ApiService {
         },
       );
 
-      final response = await _retryRequest(
-        () => http.get(uri),
-      );
-
+      final response = await _retryRequest(() => http.get(uri));
       final data = safeJsonDecode(response.body);
 
-      if (data["status"] == true && data["data"] != null) {
-        /// CACHE SERVICES
-        await LocalStorageService.saveServices(
-          data["data"],
-        );
-
-        return data["data"];
+      if (data["status"] == true && data["data"] is List) {
+        final result = {
+          "items": List<dynamic>.from(data["data"]),
+          "meta": Map<String, dynamic>.from(data["meta"] ?? {
+            "page": page,
+            "per_page": perPage,
+            "total": (data["data"] as List).length,
+            "total_pages": 1,
+            "has_more": false,
+          }),
+        };
+        await LocalStorageService.save(cacheKey, result);
+        return result;
       }
 
-      throw Exception(
-        "Failed to load services",
-      );
+      throw Exception(data["message"] ?? "Failed to load services");
     } catch (e) {
-      /// OFFLINE CACHE
-      final cached = LocalStorageService.getServices();
-
-      if (cached.isNotEmpty) {
-        return cached;
+      final cached = LocalStorageService.get(cacheKey);
+      if (cached is Map) {
+        return {
+          "items": List<dynamic>.from(cached["items"] ?? []),
+          "meta": Map<String, dynamic>.from(cached["meta"] ?? {}),
+          "offline": true,
+        };
       }
-
-      throw Exception(
-        "No offline services found",
-      );
+      throw Exception("Could not load hospitality services. Check your connection and try again.");
     }
   }
 
-  static Future<List<StateModel>> fetchStates() async {
+  /// Partner logos managed by the Super Admin. placement: app_login | app_home | web_login
+  static Future<List<Map<String, dynamic>>> fetchPartnerLogos(String placement) async {
+    final cacheKey = "partner_logos_$placement";
     try {
-      final online = await ConnectivityService.checkInternet();
-
-      /// =====================================================
-      /// OFFLINE CACHE
-      /// =====================================================
-
-      if (!online) {
-        final cached = LocalStorageService.getStates();
-
-        return cached
-            .map<StateModel>(
-              (e) => StateModel.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList();
-      }
-
-      /// =====================================================
-      /// ONLINE REQUEST
-      /// =====================================================
-
       final response = await _retryRequest(
-        () => http.get(
-          Uri.parse(
-            "$baseUrl/states.php",
-          ),
-        ),
+        () => http.get(Uri.parse("$baseUrl/partner-logos.php?placement=$placement")),
+        maxAttempts: 2,
       );
+      final data = safeJsonDecode(response.body);
+      if (data["status"] == true && data["data"] is List) {
+        final logos = List<dynamic>.from(data["data"])
+            .map((e) => Map<String, dynamic>.from(e))
+            .where((e) => absoluteUrl(e["image_url"]) != null)
+            .toList();
+        await LocalStorageService.save(cacheKey, logos);
+        return logos;
+      }
+    } catch (_) {}
 
+    final cached = LocalStorageService.get(cacheKey);
+    if (cached is List) {
+      return cached.map((e) => Map<String, dynamic>.from(e)).toList();
+    }
+    return [];
+  }
+
+  /// Feature switches controlled from the admin panel (e.g. ABSSIN on/off).
+  static Future<Map<String, dynamic>> fetchAppConfig() async {
+    const cacheKey = "app_config";
+    try {
+      final response = await _retryRequest(
+        () => http.get(Uri.parse("$baseUrl/app-config.php")),
+        maxAttempts: 2,
+      );
+      final data = safeJsonDecode(response.body);
+      if (data["status"] == true && data["data"] is Map) {
+        final config = Map<String, dynamic>.from(data["data"]);
+        await LocalStorageService.save(cacheKey, config);
+        return config;
+      }
+    } catch (_) {}
+
+    final cached = LocalStorageService.get(cacheKey);
+    if (cached is Map) return Map<String, dynamic>.from(cached);
+    return {};
+  }
+
+  /// true when the agent must validate an ABSSIN before onboarding in [stateId].
+  /// Unknown (offline, never fetched) → keep the existing ABSSIN step.
+  static Future<bool> isAbssinRequired(int? stateId) async {
+    final config = await fetchAppConfig();
+    final abssin = config["abssin"];
+    if (abssin is! Map) return true;
+    if (abssin["active"] != true) return false;
+    // Same rule as the server: only states switched on in "ABSSIN States".
+    final states = (abssin["required_state_ids"] as List? ?? []).map((e) => toInt(e)).toList();
+    return stateId != null && states.contains(stateId);
+  }
+
+  /// =====================================================
+  /// CACHED LIST REQUEST
+  /// One implementation of "fetch online → save to cache → fall back to
+  /// the cache when offline or the server fails", used by every list below.
+  /// If [emptyError] is set it is thrown when nothing is available at all.
+  /// =====================================================
+
+  static Future<List<dynamic>> _fetchListWithCache({
+    required Uri uri,
+    required List<dynamic> Function() readCache,
+    required Future<void> Function(List<dynamic> data) writeCache,
+    String? emptyError,
+  }) async {
+    List<dynamic> fromCache() {
+      final cached = readCache();
+      if (cached.isEmpty && emptyError != null) {
+        throw Exception(emptyError);
+      }
+      return cached;
+    }
+
+    if (!await ConnectivityService.checkInternet()) {
+      return fromCache();
+    }
+
+    try {
+      final response = await _retryRequest(() => http.get(uri));
       final data = safeJsonDecode(response.body);
 
-      if (data["status"] == true && data["data"] != null) {
-        await LocalStorageService.saveStates(
-          data["data"],
-        );
-
-        return (data["data"] as List)
-            .map<StateModel>(
-              (e) => StateModel.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList();
+      if (data["status"] == true && data["data"] is List) {
+        final list = List<dynamic>.from(data["data"]);
+        await writeCache(list);
+        return list;
       }
-
-      throw Exception(
-        "Failed to load states",
-      );
-    } catch (e) {
-      final cached = LocalStorageService.getStates();
-
-      return cached
-          .map<StateModel>(
-            (e) => StateModel.fromJson(
-              Map<String, dynamic>.from(e),
-            ),
-          )
-          .toList();
+    } catch (_) {
+      // fall through to the cache
     }
+
+    return fromCache();
+  }
+
+  /// Reads a list stored with LocalStorageService.save().
+  static List<dynamic> _cachedList(String key) {
+    final cached = LocalStorageService.get(key);
+    return cached is List ? List<dynamic>.from(cached) : <dynamic>[];
+  }
+
+  static Future<List<dynamic>> fetchServices({
+    String? search,
+    String? state,
+    String? lga,
+    String? rating,
+    String? category,
+  }) {
+    return _fetchListWithCache(
+      uri: Uri.parse("$baseUrl/services.php").replace(
+        queryParameters: {
+          if (search != null && search.isNotEmpty) "search": search,
+          if (state != null && state.isNotEmpty) "state": state,
+          if (lga != null && lga.isNotEmpty) "lga": lga,
+          if (rating != null && rating.isNotEmpty) "rating": rating,
+          if (category != null && category.isNotEmpty) "category": category,
+        },
+      ),
+      readCache: LocalStorageService.getServices,
+      writeCache: LocalStorageService.saveServices,
+      emptyError: "No offline services found",
+    );
+  }
+
+  static Future<List<StateModel>> fetchStates() async {
+    final list = await _fetchListWithCache(
+      uri: Uri.parse("$baseUrl/states.php"),
+      readCache: LocalStorageService.getStates,
+      writeCache: LocalStorageService.saveStates,
+    );
+    return list
+        .map<StateModel>((e) => StateModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   static Future<List<LgaModel>> fetchLgas({
@@ -357,78 +511,22 @@ class ApiService {
   static Future<List<dynamic>> fetchNearby({
     required double lat,
     required double lng,
-  }) async {
-    try {
-      final uri = Uri.parse(
-        "$baseUrl/services-nearby.php?lat=$lat&lng=$lng",
-      );
-
-      final response = await _retryRequest(
-        () => http.get(uri),
-      );
-
-      final data = safeJsonDecode(response.body);
-
-      if (data["status"] == true && data["data"] != null) {
-        /// CACHE
-        await LocalStorageService.saveNearbyServices(
-          data["data"],
-        );
-
-        return data["data"];
-      }
-
-      throw Exception(
-        "Failed to load nearby services",
-      );
-    } catch (e) {
-      final cached = LocalStorageService.getNearbyServices();
-
-      if (cached.isNotEmpty) {
-        return cached;
-      }
-
-      throw Exception(
-        "No offline nearby services found",
-      );
-    }
+  }) {
+    return _fetchListWithCache(
+      uri: Uri.parse("$baseUrl/services-nearby.php?lat=$lat&lng=$lng"),
+      readCache: LocalStorageService.getNearbyServices,
+      writeCache: LocalStorageService.saveNearbyServices,
+      emptyError: "No offline nearby services found",
+    );
   }
 
-  static Future<List<dynamic>> fetchRecommended() async {
-    try {
-      final uri = Uri.parse(
-        "$baseUrl/services-recommended.php",
-      );
-
-      final response = await _retryRequest(
-        () => http.get(uri),
-      );
-
-      final data = safeJsonDecode(response.body);
-
-      if (data["status"] == true && data["data"] != null) {
-        /// CACHE
-        await LocalStorageService.saveRecommendedServices(
-          data["data"],
-        );
-
-        return data["data"];
-      }
-
-      throw Exception(
-        "Failed to load recommended services",
-      );
-    } catch (e) {
-      final cached = LocalStorageService.getRecommendedServices();
-
-      if (cached.isNotEmpty) {
-        return cached;
-      }
-
-      throw Exception(
-        "No offline recommended services found",
-      );
-    }
+  static Future<List<dynamic>> fetchRecommended() {
+    return _fetchListWithCache(
+      uri: Uri.parse("$baseUrl/services-recommended.php"),
+      readCache: LocalStorageService.getRecommendedServices,
+      writeCache: LocalStorageService.saveRecommendedServices,
+      emptyError: "No offline recommended services found",
+    );
   }
 
   static Future<Map<String, dynamic>> fetchServiceDetails(
@@ -555,6 +653,7 @@ class ApiService {
     }
 
     await AuthService.saveToken(responseData["token"]);
+    SyncService.clearAuthExpired();
     await AuthService.saveUser(user);
 
     return user;
@@ -582,58 +681,12 @@ class ApiService {
     }
   }
 
-  static Future<List<dynamic>> fetchCategories() async {
-    try {
-      final online = await ConnectivityService.checkInternet();
-
-      /// =====================================================
-      /// OFFLINE CACHE
-      /// =====================================================
-
-      if (!online) {
-        final cached = LocalStorageService.getCategories();
-
-        if (cached.isNotEmpty) {
-          return cached;
-        }
-
-        return [];
-      }
-
-      /// =====================================================
-      /// ONLINE REQUEST
-      /// =====================================================
-
-      final response = await _retryRequest(
-        () => http.get(
-          Uri.parse(
-            "$baseUrl/service-categories.php",
-          ),
-        ),
-      );
-
-      final data = safeJsonDecode(response.body);
-
-      if (data["status"] == true && data["data"] != null) {
-        await LocalStorageService.saveCategories(
-          data["data"],
-        );
-
-        return data["data"];
-      }
-
-      throw Exception(
-        "Failed to load categories",
-      );
-    } catch (e) {
-      final cached = LocalStorageService.getCategories();
-
-      if (cached.isNotEmpty) {
-        return cached;
-      }
-
-      return [];
-    }
+  static Future<List<dynamic>> fetchCategories() {
+    return _fetchListWithCache(
+      uri: Uri.parse("$baseUrl/service-categories.php"),
+      readCache: LocalStorageService.getCategories,
+      writeCache: LocalStorageService.saveCategories,
+    );
   }
 
   static Future<void> updateProfile(
@@ -645,7 +698,7 @@ class ApiService {
     String? stateName,
     String? lgaName,
   }) async {
-    final response = await _retryRequest(() => http.post(
+    final response = await _retryRequestAllowingErrors(() => http.post(
           Uri.parse(
             "https://dis-naija.com/api/user/update_profile.php",
           ),
@@ -670,7 +723,7 @@ class ApiService {
 
   static Future<void> changePassword(
       String token, String oldPass, String newPass) async {
-    final response = await _retryRequest(() => http.post(
+    final response = await _retryRequestAllowingErrors(() => http.post(
           Uri.parse("https://dis-naija.com/api/user/change_password.php"),
           headers: {"Content-Type": "application/json"},
           body: jsonEncode({
@@ -820,8 +873,10 @@ class ApiService {
   }
 
   static Future<List<dynamic>> fetchRoomCategories(
-    int serviceId,
-  ) async {
+    int serviceId, {
+    String? checkIn,
+    String? checkOut,
+  }) async {
     try {
       final online = await ConnectivityService.checkInternet();
 
@@ -859,6 +914,8 @@ class ApiService {
           },
           body: jsonEncode({
             "service_id": serviceId,
+            if (checkIn != null) "check_in": checkIn,
+            if (checkOut != null) "check_out": checkOut,
           }),
         ),
       );
@@ -895,72 +952,13 @@ class ApiService {
     }
   }
 
-  static Future<List<dynamic>> fetchPaymentGateways() async {
-    try {
-      final online = await ConnectivityService.checkInternet();
-
-      /// =============================================
-      /// OFFLINE CACHE
-      /// =============================================
-
-      if (!online) {
-        final cached = LocalStorageService.get(
-          "payment_gateways",
-        );
-
-        if (cached != null && cached is List && cached.isNotEmpty) {
-          return List<dynamic>.from(
-            cached,
-          );
-        }
-
-        throw Exception(
-          "No offline gateways found",
-        );
-      }
-
-      /// =============================================
-      /// ONLINE REQUEST
-      /// =============================================
-
-      final response = await _retryRequest(
-        () => http.get(
-          Uri.parse(
-            "https://dis-naija.com/api/payments/get_gateways.php",
-          ),
-        ),
-      );
-
-      final data = safeJsonDecode(response.body);
-
-      if (data["status"] == true && data["data"] != null) {
-        /// CACHE
-        await LocalStorageService.save(
-          "payment_gateways",
-          data["data"],
-        );
-
-        return data["data"];
-      }
-
-      throw Exception(
-        "Failed to load payment gateways",
-      );
-    } catch (e) {
-      final cached = LocalStorageService.get(
-        "payment_gateways",
-      );
-
-      if (cached != null && cached is List && cached.isNotEmpty) {
-        return List<dynamic>.from(
-          cached,
-        );
-      }
-
-      throw Exception(
-        "PAYMENT GATEWAY ERROR: $e",
-      );
-    }
+  static Future<List<dynamic>> fetchPaymentGateways() {
+    return _fetchListWithCache(
+      uri: Uri.parse("https://dis-naija.com/api/payments/get_gateways.php"),
+      readCache: () => _cachedList("payment_gateways"),
+      writeCache: (data) => LocalStorageService.save("payment_gateways", data),
+      emptyError: "Payment methods could not be loaded. Check your connection and try again.",
+    );
   }
 
   static Future<Map<String, dynamic>> getQuestionnaire(
@@ -1202,6 +1200,7 @@ class ApiService {
 
       return data;
     } catch (e) {
+      if (e is ApiHttpException) rethrow;
       throw Exception(
         "QUESTIONNAIRE ERROR: $e",
       );
@@ -1431,53 +1430,91 @@ class ApiService {
     return user;
   }
 
+  /// Starts a room booking. The server prices the stay, checks availability
+  /// and holds the room; the app never sends an amount.
+  /// Returns the full server response: {status, message, data:{url, booking_reference, amount, quote, ...}}
   static Future<Map<String, dynamic>> createPayment({
     required String gateway,
-    required double amount,
-    required String email,
-  }) async {
-    final response = await _retryRequest(() => http.post(
-          Uri.parse("https://dis-naija.com/api/payments/create_payment.php"),
-          headers: {"Content-Type": "application/json"},
-          body: jsonEncode({
-            "gateway": gateway,
-            "amount": amount,
-            "email": email,
-          }),
-        ));
-
-    return safeJsonDecode(response.body);
-  }
-
-  static Future<Map<String, dynamic>> verifyPayment({
     required int serviceId,
     required int roomCategoryId,
     required String checkIn,
     required String checkOut,
     required int guests,
-    required double totalAmount,
+    int rooms = 1,
+    String? guestName,
   }) async {
-    final user = await AuthService.getUser();
-
-    if (user == null) {
-      throw Exception("User not logged in");
+    final token = await AuthService.getToken();
+    if (token == null) {
+      return {"status": false, "message": "Please log in to book a room."};
     }
 
-    final response = await _retryRequest(() => http.post(
-          Uri.parse("https://dis-naija.com/api/payments/verify_payment.php"),
-          headers: {"Content-Type": "application/json"},
+    final response = await http
+        .post(
+          Uri.parse("https://dis-naija.com/api/payments/create_payment.php"),
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer $token",
+          },
           body: jsonEncode({
+            "token": token,
+            "gateway": gateway,
             "service_id": serviceId,
             "room_category_id": roomCategoryId,
-            "user_id": user["id"],
             "check_in": checkIn,
             "check_out": checkOut,
             "guests": guests,
-            "total_amount": totalAmount,
+            "rooms": rooms,
+            if (guestName != null && guestName.trim().isNotEmpty) "guest_name": guestName.trim(),
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    // Not retried: a retry could hold the room twice.
+    return _bodyMap(response);
+  }
+
+  /// Asks the server to verify the payment with the gateway.
+  /// data.state is "confirmed", "pending" or "failed".
+  static Future<Map<String, dynamic>> verifyPayment({
+    required String bookingReference,
+  }) async {
+    final token = await AuthService.getToken();
+    if (token == null) {
+      return {"status": false, "message": "Please log in again."};
+    }
+
+    final response = await _retryRequestAllowingErrors(() => http.post(
+          Uri.parse("https://dis-naija.com/api/payments/verify_payment.php"),
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer $token",
+          },
+          body: jsonEncode({
+            "token": token,
+            "booking_reference": bookingReference,
           }),
         ));
 
-    return safeJsonDecode(response.body);
+    return _bodyMap(response);
+  }
+
+  /// Like _retryRequest but returns 4xx responses (they carry a useful
+  /// message) and only retries network errors and 5xx.
+  static Future<http.Response> _retryRequestAllowingErrors(
+    Future<http.Response> Function() requestFunc, {
+    int maxAttempts = 3,
+  }) async {
+    for (var attempt = 1;; attempt++) {
+      try {
+        final response = await requestFunc().timeout(const Duration(seconds: 25));
+        if (response.statusCode < 500 || attempt >= maxAttempts) {
+          return response;
+        }
+      } catch (e) {
+        if (attempt >= maxAttempts) rethrow;
+      }
+      await Future.delayed(Duration(seconds: 2 * attempt));
+    }
   }
 
   static Future<void> uploadServiceImages({
@@ -1930,41 +1967,12 @@ class ApiService {
     }
   }
 
-  static Future<List<dynamic>> fetchRateChart() async {
-    try {
-      final online = await ConnectivityService.checkInternet();
-
-      /// OFFLINE
-      if (!online) {
-        return LocalStorageService.getRateChart();
-      }
-
-      final response = await _retryRequest(
-        () => http.get(
-          Uri.parse(
-            "$baseUrl/get_rate_chart.php",
-          ),
-        ),
-      );
-
-      final data = safeJsonDecode(
-        response.body,
-      );
-
-      if (data["status"] == true && data["data"] != null) {
-        await LocalStorageService.saveRateChart(
-          data["data"],
-        );
-
-        return data["data"];
-      }
-
-      throw Exception(
-        "Failed to fetch rate chart",
-      );
-    } catch (e) {
-      return LocalStorageService.getRateChart();
-    }
+  static Future<List<dynamic>> fetchRateChart() {
+    return _fetchListWithCache(
+      uri: Uri.parse("$baseUrl/get_rate_chart.php"),
+      readCache: LocalStorageService.getRateChart,
+      writeCache: LocalStorageService.saveRateChart,
+    );
   }
 
   static Future<void> saveDynamicField({
@@ -2013,24 +2021,24 @@ class ApiService {
     dynamic serviceId,
   ) async {
     try {
-      final response = await http.post(
-        Uri.parse(
-          "$baseUrl/agent/delete_service.php",
-        ),
-        body: {
-          "service_id": serviceId.toString(),
-        },
-      );
+      final token = await AuthService.getToken();
 
-      final data = jsonDecode(
-        response.body,
-      );
+      final response = await http
+          .post(
+            Uri.parse(
+              "${agentBaseUrl}delete_service.php",
+            ),
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: jsonEncode({
+              "token": token,
+              "service_id": serviceId.toString(),
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
 
-      if (response.statusCode != 200) {
-        throw Exception(
-          "Server error ${response.statusCode}",
-        );
-      }
+      final data = _bodyMap(response);
 
       if (data["status"] != true) {
         throw Exception(
@@ -2041,4 +2049,222 @@ class ApiService {
       rethrow;
     }
   }
+
+/// =====================================================================
+/// VALIDATE ABSSIN / CUSTOMER
+/// =====================================================================
+
+static Future<Map<String, dynamic>> validateAbssin({
+  required String customerId,
+  int? stateId,
+}) async {
+  final token = await AuthService.getToken();
+
+  if (token == null || token.isEmpty) {
+    throw Exception("Authentication token is missing.");
+  }
+
+  final response = await _retryRequest(
+    () => http.post(
+      Uri.parse(
+        "https://dis-naija.com/api/edric_validate_customer.php",
+      ),
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode({
+        "token": token,
+        "customerId": customerId,
+        if (stateId != null) "state_id": stateId,
+      }),
+    ),
+  );
+
+  final data = safeJsonDecode(response.body);
+
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    throw Exception(
+      data["message"]?.toString() ??
+          "Customer validation request failed.",
+    );
+  }
+
+  if (data["success"] != true) {
+    throw Exception(
+      data["message"]?.toString() ??
+          "ABSSIN verification failed.",
+    );
+  }
+
+  return Map<String, dynamic>.from(data);
+}
+
+/// =====================================================================
+/// CREATE INDIVIDUAL TAXPAYER / ABSSIN
+/// =====================================================================
+
+static Future<Map<String, dynamic>>
+    createIndividualTaxpayer({
+  required String indvTitle,
+  required String firstName,
+  required String middleName,
+  required String surname,
+  required String birthDate,
+  required String email,
+  required String gender,
+  required String occupation,
+  String nin = "",
+  required String nationality,
+  required String stateOfOrigin,
+  required String stateOfResidence,
+  required String maritalStatus,
+  required String houseNo,
+  required String street,
+  required String city,
+  required String lgaOfOrigin,
+  required String lgaOfResidence,
+  required String phoneNumber,
+  required String photo,
+}) async {
+  final token = await AuthService.getToken();
+
+  if (token == null || token.isEmpty) {
+    throw Exception("Authentication token is missing.");
+  }
+
+  final response = await _retryRequest(
+    () => http.post(
+      Uri.parse(
+        "https://dis-naija.com/api/edric_create_individual.php",
+      ),
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode({
+        "token": token,
+        "indv_title": indvTitle,
+        "first_name": firstName,
+        "middle_name": middleName,
+        "surname": surname,
+        "birth_date": birthDate,
+        "email": email,
+        "gender": gender,
+        "occupation": occupation,
+        "nin": nin,
+        "nationality": nationality,
+        "state_of_origin": stateOfOrigin,
+        "state_of_residence": stateOfResidence,
+        "marital_status": maritalStatus,
+        "house_no": houseNo,
+        "street": street,
+        "city": city,
+        "lga_of_origin": lgaOfOrigin,
+        "lga_of_residence": lgaOfResidence,
+        "phone_number": phoneNumber,
+        "photo": photo,
+      }),
+    ),
+  );
+
+  final data = safeJsonDecode(response.body);
+
+  if (response.statusCode < 200 ||
+      response.statusCode >= 300) {
+    throw Exception(
+      data["message"]?.toString() ??
+          "Failed to create individual taxpayer.",
+    );
+  }
+
+  if (data["success"] != true) {
+    throw Exception(
+      data["message"]?.toString() ??
+          "Failed to create individual taxpayer.",
+    );
+  }
+
+  return Map<String, dynamic>.from(data);
+}
+
+/// =====================================================================
+/// CREATE NON-INDIVIDUAL TAXPAYER / ABSSIN
+/// =====================================================================
+
+static Future<Map<String, dynamic>>
+    createNonIndividualTaxpayer({
+  required String companyName,
+  String companyTin = "",
+  required String rcNo,
+  required String category,
+  required String email,
+  required String city,
+  required String typeOfOrganisation,
+  required String sector,
+  required String phoneNo,
+  required String houseNo,
+  required String street,
+  required String lga,
+  required String state,
+  required String taxOffice,
+  required int cdnCategoryId,
+}) async {
+  final token = await AuthService.getToken();
+
+  if (token == null || token.isEmpty) {
+    throw Exception("Authentication token is missing.");
+  }
+
+  final response = await _retryRequest(
+    () => http.post(
+      Uri.parse(
+        "https://dis-naija.com/api/edric_create_non_individual.php",
+      ),
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode({
+        "token": token,
+        "coy_name": companyName,
+        "companytin": companyTin,
+        "rcno": rcNo,
+        "category": category,
+        "e_mail": email,
+        "city": city,
+        "type_of_organisation":
+            typeOfOrganisation,
+        "sector": sector,
+        "phone_no": phoneNo,
+        "house_no": houseNo,
+        "street": street,
+        "lga": lga,
+        "state": state,
+        "tax_office": taxOffice,
+        "cdn_category_id": cdnCategoryId,
+      }),
+    ),
+  );
+
+  final data = safeJsonDecode(response.body);
+
+  if (response.statusCode < 200 ||
+      response.statusCode >= 300) {
+    throw Exception(
+      data["message"]?.toString() ??
+          "Failed to create non-individual taxpayer.",
+    );
+  }
+
+  if (data["success"] != true) {
+    throw Exception(
+      data["message"]?.toString() ??
+          "Failed to create non-individual taxpayer.",
+    );
+  }
+
+  return Map<String, dynamic>.from(data);
+}
+
 }

@@ -1,5 +1,6 @@
 // ignore_for_file: empty_catches
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:uuid/uuid.dart';
@@ -15,6 +16,70 @@ class SyncService {
   static const uuid = Uuid();
 
   static bool _isSyncing = false;
+
+  /// Set when the server says the agent's login token has expired.
+  /// Sync pauses (nothing is marked failed) until the agent logs in again.
+  static bool _authExpired = false;
+  static bool get authExpired => _authExpired;
+
+  /// Call after a successful login.
+  static void clearAuthExpired() {
+    _authExpired = false;
+  }
+
+  /// Human-readable reason from any sync exception.
+  static String describeError(Object e) {
+    if (e is ApiHttpException) {
+      if (e.isAuthExpired) return "Your session has expired. Log in again to sync.";
+      if (e.serverMessage != null && e.serverMessage!.isNotEmpty) return e.serverMessage!;
+      return "Server error (${e.statusCode}). It will be retried.";
+    }
+    if (e is SocketException || e is TimeoutException) {
+      return "No connection to the server. It will be retried.";
+    }
+    var text = e.toString().replaceAll("Exception: ", "").trim();
+    if (text.length > 160) text = "${text.substring(0, 160)}…";
+    return text;
+  }
+
+  /// Agent pressed "Retry sync": give every failed item a fresh set of attempts.
+  static Future<void> retryFailedItems() async {
+    final queue = LocalStorageService.getPendingQueue();
+    for (final raw in queue) {
+      final item = OfflineQueueModel.fromJson(Map<String, dynamic>.from(raw));
+      if (item.failed || item.retryCount > 0 || item.processing) {
+        await LocalStorageService.updateQueueItem(
+          OfflineQueueModel(
+            id: item.id,
+            type: item.type,
+            payload: item.payload,
+            synced: false,
+            retryCount: 0,
+            maxRetries: item.maxRetries,
+            failed: false,
+            processing: false,
+            createdAt: item.createdAt,
+            errorMessage: item.errorMessage,
+          ).toJson(),
+        );
+      }
+    }
+    _authExpired = false;
+    await startFullSync();
+  }
+
+  /// Last error recorded for the create_service item of [offlineServiceId].
+  static String? lastErrorFor(String offlineServiceId) {
+    for (final raw in LocalStorageService.getPendingQueue()) {
+      final payload = raw["payload"];
+      if (payload is Map &&
+          payload["offline_service_id"]?.toString() == offlineServiceId &&
+          raw["type"] == "create_service") {
+        return raw["error_message"]?.toString();
+      }
+    }
+    return null;
+  }
 
   /// =====================================================
   /// GENERATE OFFLINE REFERENCE ID
@@ -355,6 +420,7 @@ class SyncService {
           .toList();
 
       for (final raw in createServices) {
+        if (_authExpired) return;
         await _processQueueItem(raw);
       }
 
@@ -370,6 +436,7 @@ class SyncService {
           .toList();
 
       for (final raw in answers) {
+        if (_authExpired) return;
         await _processQueueItem(raw);
       }
 
@@ -382,6 +449,7 @@ class SyncService {
           .toList();
 
       for (final raw in dynamicFields) {
+        if (_authExpired) return;
         await _processQueueItem(raw);
       }
 
@@ -397,6 +465,7 @@ class SyncService {
           .toList();
 
       for (final raw in submissions) {
+        if (_authExpired) return;
         await _processQueueItem(raw);
       }
 
@@ -412,6 +481,7 @@ class SyncService {
           .toList();
 
       for (final raw in uploads) {
+        if (_authExpired) return;
         await _processQueueItem(raw);
       }
     } catch (e) {}
@@ -546,14 +616,63 @@ class SyncService {
         item.id,
       );
     } catch (e) {
-      /// PERMANENT FAILURES
-      final error = e.toString().toLowerCase();
+      final reason = describeError(e);
 
-      final permanentFailure = error.contains("already exists") ||
-          error.contains("duplicate") ||
-          error.contains("service not found") ||
-          error.contains("foreign key") ||
-          error.contains("constraint fails");
+      /// EXPIRED LOGIN – keep the item exactly as it was (no retry used up)
+      /// and pause syncing until the agent logs in again.
+      if ((e is ApiHttpException && e.isAuthExpired) ||
+          e.toString().contains("AUTH_EXPIRED")) {
+        _authExpired = true;
+        await LocalStorageService.updateQueueItem(
+          item.copyWith(processing: false, errorMessage: reason).toJson(),
+        );
+        return;
+      }
+
+      /// CHILD ITEM WAITING FOR ITS SERVICE – not a real failure
+      if (e.toString().contains("SERVICE NOT YET SYNCED")) {
+        await LocalStorageService.updateQueueItem(
+          item.copyWith(processing: false).toJson(),
+        );
+        return;
+      }
+
+      /// PERMANENT FAILURES
+      /// (The server is idempotent now: re-sending a service this agent already
+      /// created returns success, so "already exists" here means a different
+      /// agent registered it, or the record was removed on the server.)
+      final error = e.toString().toLowerCase();
+      final code = e is ApiHttpException ? e.errorCode : null;
+
+      final permanentFailure = code == "DUPLICATE_BUSINESS" ||
+          code == "SERVICE_NOT_FOUND" ||
+          code == "FORBIDDEN" ||
+          (code == null &&
+              (error.contains("service not found") ||
+                  error.contains("foreign key") ||
+                  error.contains("constraint fails")));
+
+      /// A create_service rejected by the server is kept (marked failed, with
+      /// the reason) so the agent can see why, fix or delete it – it is never
+      /// silently thrown away.
+      if (permanentFailure && item.type == "create_service") {
+        await LocalStorageService.updateQueueItem(
+          OfflineQueueModel(
+            id: item.id,
+            type: item.type,
+            payload: item.payload,
+            synced: false,
+            retryCount: item.maxRetries,
+            maxRetries: item.maxRetries,
+            failed: true,
+            processing: false,
+            createdAt: item.createdAt,
+            errorMessage: reason,
+            lastAttemptAt: DateTime.now().toIso8601String(),
+          ).toJson(),
+        );
+        return;
+      }
 
       if (permanentFailure) {
         /// REMOVE FAILED ITEM
@@ -583,6 +702,8 @@ class SyncService {
         failed: true,
         processing: false,
         createdAt: item.createdAt,
+        errorMessage: reason,
+        lastAttemptAt: DateTime.now().toIso8601String(),
       );
 
       await LocalStorageService.updateQueueItem(
@@ -958,6 +1079,12 @@ class SyncService {
     try {
       final serviceIdString = serviceId.toString();
 
+      /// Resolve the server id BEFORE the local mapping is removed below,
+      /// otherwise offline-created services were never deleted on the server.
+      final mappedId = await _getMappedServiceId(
+        serviceIdString,
+      );
+
       /// ============================================
       /// REMOVE QUEUE ITEMS
       /// ============================================
@@ -1069,16 +1196,15 @@ class SyncService {
       /// DELETE FROM SERVER
       /// ============================================
 
-      final mappedId = await _getMappedServiceId(
-        serviceIdString,
-      );
-
       if (mappedId != null) {
         try {
           await ApiService.deleteService(
             mappedId,
           );
-        } catch (e) {}
+        } catch (e) {
+          // Approved/paid services cannot be deleted by agents – the
+          // server refuses; the local copy is still cleaned up.
+        }
       }
     } catch (e) {
       rethrow;

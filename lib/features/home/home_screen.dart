@@ -4,8 +4,9 @@ import 'widgets/service_card.dart';
 import 'widgets/home_header.dart';
 import '../../core/models/state_model.dart';
 import '../../core/models/lga_model.dart';
-import 'package:geolocator/geolocator.dart';
 import '../../../core/services/auth_service.dart';
+import '../../core/services/location_service.dart';
+import '../../core/widgets/partner_logos_strip.dart';
 import 'widgets/home_header_logged_in.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -29,6 +30,17 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<List<LgaModel>> lgaFuture;
   bool _isRecommendedGrid = false;
 
+  /// Location state for "Hotel around you"
+  LocationResult? _locationResult;
+  bool _locating = false;
+
+  /// Hospitality Services (paginated)
+  static const int _servicesPerPage = 10;
+  int _servicesPage = 1;
+  Future<Map<String, dynamic>>? _servicesFuture;
+  Map<String, String?> _serviceFilters = {};
+  final GlobalKey _servicesSectionKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -36,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
     lgaFuture = ApiService.fetchLgas();
 
     _recommendedFuture = ApiService.fetchRecommended();
+    _loadServicesPage(1);
     _loadNearbyHotels();
     _checkLogin();
     _categoriesFuture = ApiService.fetchCategories();
@@ -95,36 +108,62 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _loadNearbyHotels() async {
-    bool serviceEnabled;
-    LocationPermission permission;
+  Future<void> _loadNearbyHotels({LocationIssue? fix}) async {
+    if (_locating) return;
+    setState(() => _locating = true);
 
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return;
-    }
+    final result = fix != null
+        ? await LocationService.resolve(fix)
+        : await LocationService.getCurrentLocation();
 
-    permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return;
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      return;
-    }
-
-    Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high);
+    if (!mounted) return;
 
     setState(() {
-      _nearbyFuture = ApiService.fetchNearby(
-        lat: position.latitude,
-        lng: position.longitude,
+      _locating = false;
+      _locationResult = result;
+      if (result.ok) {
+        _nearbyFuture = ApiService.fetchNearby(
+          lat: result.position!.latitude,
+          lng: result.position!.longitude,
+        );
+      }
+    });
+  }
+
+  /// Loads one page of Hospitality Services using the current filters.
+  void _loadServicesPage(int page, {bool scroll = false}) {
+    setState(() {
+      _servicesPage = page < 1 ? 1 : page;
+      _servicesFuture = ApiService.fetchServicesPage(
+        page: _servicesPage,
+        perPage: _servicesPerPage,
+        search: _serviceFilters["search"],
+        state: _serviceFilters["state"],
+        lga: _serviceFilters["lga"],
+        rating: _serviceFilters["rating"],
+        category: _serviceFilters["category"],
       );
     });
+
+    if (scroll) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _servicesSectionKey.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
+  }
+
+  void _applyServiceFilters(Map<String, String?> filters) {
+    _serviceFilters = Map.fromEntries(
+      filters.entries.where((e) => e.value != null && e.value!.trim().isNotEmpty),
+    );
+    _loadServicesPage(1, scroll: true);
   }
 
   @override
@@ -135,8 +174,11 @@ class _HomeScreenState extends State<HomeScreen> {
         onRefresh: () async {
           setState(() {
             selectedCategoryId = null; // reset filter
+            _serviceFilters = {};
             _recommendedFuture = ApiService.fetchRecommended();
           });
+          _loadServicesPage(1);
+          LocationService.clearCache();
           await _loadNearbyHotels();
         },
         color: const Color(0xFF0BBAF9),
@@ -149,18 +191,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     user: user!,
                     onFilterTap: _openFilterDialog,
                     onSearch: (value) {
-                      setState(() {
-                        _recommendedFuture =
-                            ApiService.fetchServices(search: value);
+                      _applyServiceFilters({
+                        ..._serviceFilters,
+                        "search": value,
                       });
                     },
                   )
                 : HomeHeader(
                     onFilterTap: _openFilterDialog,
                     onSearch: (value) {
-                      setState(() {
-                        _recommendedFuture =
-                            ApiService.fetchServices(search: value);
+                      _applyServiceFilters({
+                        ..._serviceFilters,
+                        "search": value,
                       });
                     },
                   ),
@@ -202,25 +244,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
                                 return GestureDetector(
                                   onTap: () {
+                                    final tappedId =
+                                        ApiService.toInt(category['id']);
                                     setState(() {
-                                      if (selectedCategoryId ==
-                                          category['id']) {
-                                        // 🔥 If already selected → deselect
-                                        selectedCategoryId = null;
-
-                                        // Reload default recommended
-                                        _recommendedFuture =
-                                            ApiService.fetchRecommended();
-                                      } else {
-                                        // 🔥 Select new category
-                                        selectedCategoryId = category['id'];
-
-                                        _recommendedFuture =
-                                            ApiService.fetchServices(
-                                          category:
-                                              selectedCategoryId.toString(),
-                                        );
-                                      }
+                                      selectedCategoryId =
+                                          selectedCategoryId == tappedId
+                                              ? null
+                                              : tappedId;
+                                    });
+                                    _applyServiceFilters({
+                                      ..._serviceFilters,
+                                      "category":
+                                          selectedCategoryId?.toString(),
                                     });
                                   },
                                   child: Container(
@@ -231,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         const EdgeInsets.fromLTRB(10, 0, 0, 10),
                                     decoration: BoxDecoration(
                                       color: selectedCategoryId ==
-                                              category['id']
+                                              ApiService.toInt(category['id'])
                                           ? _getCategoryIconColor(category[
                                               'name']) // strong color when selected
                                           : _getCategoryColor(category[
@@ -253,7 +288,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         CircleAvatar(
                                           radius: 20,
                                           backgroundColor: selectedCategoryId ==
-                                                  category['id']
+                                                  ApiService.toInt(category['id'])
                                               ? Colors.white
                                               : _getCategoryIconColor(
                                                   category['name']),
@@ -261,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             _getCategoryIcon(category['name']),
                                             size: 18,
                                             color: selectedCategoryId ==
-                                                    category['id']
+                                                    ApiService.toInt(category['id'])
                                                 ? _getCategoryIconColor(
                                                     category['name'])
                                                 : Colors.white,
@@ -277,7 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
                                             color: selectedCategoryId ==
-                                                    category['id']
+                                                    ApiService.toInt(category['id'])
                                                 ? Colors.white
                                                 : _getCategoryIconColor(
                                                     category['name']),
@@ -321,6 +356,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
+                    if (_locating && _nearbyFuture == null)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(12),
+                          child: CircularProgressIndicator(
+                            color: Color(0xFF0BBAF9),
+                          ),
+                        ),
+                      )
+                    else if (_locationResult != null && !_locationResult!.ok)
+                      _locationPrompt(_locationResult!)
+                    else
                     FutureBuilder<List<dynamic>>(
                       future: _nearbyFuture,
                       builder: (context, snapshot) {
@@ -479,12 +526,273 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
 
+            /// ===============================
+            /// HOSPITALITY SERVICES (PAGINATED)
+            /// ===============================
+            ..._hospitalityServicesSlivers(),
+
+            /// ===============================
+            /// PARTNERS
+            /// ===============================
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, 30, 16, 0),
+                child: PartnerLogosStrip(placement: "app_home"),
+              ),
+            ),
+
             const SliverToBoxAdapter(
               child: SizedBox(height: 40),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Shown when the location could not be read – explains why and lets the
+  /// user ask again or open settings.
+  Widget _locationPrompt(LocationResult result) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0BBAF9).withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.location_off_outlined, color: Color(0xFF0BBAF9)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              result.message,
+              style: TextStyle(
+                color: colors.onSurface.withValues(alpha: 0.8),
+                fontSize: 13,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: _locating
+                ? null
+                : () => _loadNearbyHotels(fix: result.issue),
+            child: _locating
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(result.actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool get _hasServiceFilters => _serviceFilters.isNotEmpty;
+
+  List<Widget> _hospitalityServicesSlivers() {
+    final colors = Theme.of(context).colorScheme;
+
+    return [
+      SliverToBoxAdapter(
+        key: _servicesSectionKey,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 30, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _hasServiceFilters ? "Search results" : "Hospitality Services",
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              if (_hasServiceFilters)
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() => selectedCategoryId = null);
+                    _applyServiceFilters({});
+                  },
+                  icon: const Icon(Icons.close, size: 16),
+                  label: const Text("Clear filters"),
+                ),
+            ],
+          ),
+        ),
+      ),
+      FutureBuilder<Map<String, dynamic>>(
+        future: _servicesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(
+                  child: CircularProgressIndicator(color: Color(0xFF0BBAF9)),
+                ),
+              ),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Text(
+                      snapshot.error.toString().replaceFirst("Exception: ", ""),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: colors.onSurface.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _loadServicesPage(_servicesPage),
+                      child: const Text("Try again"),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final items = List<dynamic>.from(snapshot.data?["items"] ?? []);
+          final meta = Map<String, dynamic>.from(snapshot.data?["meta"] ?? {});
+          final total = ApiService.toInt(meta["total"], items.length);
+          final totalPages = ApiService.toInt(meta["total_pages"], 1);
+          final page = ApiService.toInt(meta["page"], _servicesPage);
+
+          if (items.isEmpty) {
+            return SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Center(
+                  child: Text(
+                    _hasServiceFilters
+                        ? "No businesses match your search."
+                        : "No hospitality services available yet.",
+                    style: TextStyle(
+                      color: colors.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          final first = (page - 1) * _servicesPerPage + 1;
+          final last = first + items.length - 1;
+
+          return SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (index < items.length) {
+                    return ServiceCard(service: items[index]);
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      children: [
+                        Text(
+                          "Showing $first–$last of $total"
+                          "${snapshot.data?["offline"] == true ? " (offline)" : ""}",
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onSurface.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _paginationBar(page, totalPages),
+                      ],
+                    ),
+                  );
+                },
+                childCount: items.length + 1,
+              ),
+            ),
+          );
+        },
+      ),
+    ];
+  }
+
+  /// Prev · 1 … 4 5 [6] 7 8 … 20 · Next
+  Widget _paginationBar(int page, int totalPages) {
+    if (totalPages <= 1) return const SizedBox.shrink();
+
+    final pages = <int>{1, totalPages};
+    for (var p = page - 1; p <= page + 1; p++) {
+      if (p >= 1 && p <= totalPages) pages.add(p);
+    }
+    final sorted = pages.toList()..sort();
+
+    final children = <Widget>[
+      IconButton(
+        tooltip: "Previous page",
+        onPressed: page > 1 ? () => _loadServicesPage(page - 1, scroll: true) : null,
+        icon: const Icon(Icons.chevron_left),
+      ),
+    ];
+
+    int? previous;
+    for (final p in sorted) {
+      if (previous != null && p - previous > 1) {
+        children.add(const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 2),
+          child: Text("…"),
+        ));
+      }
+      final selected = p == page;
+      children.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: selected ? null : () => _loadServicesPage(p, scroll: true),
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFF0BBAF9) : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFF0BBAF9)),
+              ),
+              child: Text(
+                "$p",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: selected ? Colors.white : const Color(0xFF0BBAF9),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      previous = p;
+    }
+
+    children.add(
+      IconButton(
+        tooltip: "Next page",
+        onPressed: page < totalPages ? () => _loadServicesPage(page + 1, scroll: true) : null,
+        icon: const Icon(Icons.chevron_right),
+      ),
+    );
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 
@@ -681,13 +989,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           onPressed: () {
                             Navigator.pop(context);
 
-                            setState(() {
-                              _recommendedFuture = ApiService.fetchServices(
-                                search: searchController.text,
-                                state: selectedState?.id.toString(),
-                                lga: selectedLga?.id.toString(),
-                                rating: selectedRating,
-                              );
+                            _applyServiceFilters({
+                              "search": searchController.text,
+                              "state": selectedState?.id.toString(),
+                              "lga": selectedLga?.id.toString(),
+                              "rating": selectedRating,
+                              "category": selectedCategoryId?.toString(),
                             });
                           },
                           child: Text(
@@ -837,6 +1144,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final logged = await AuthService.isLoggedIn();
     final userData = await AuthService.getUser();
 
+    if (!mounted) return;
     setState(() {
       isLoggedIn = logged;
       user = userData;

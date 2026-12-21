@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/api_service.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
@@ -91,6 +92,8 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
   // ===========================
   // UI
   // ===========================
+  bool get _pending => widget.bookingData["state"]?.toString() == "pending";
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -105,21 +108,24 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
               /// SUCCESS ICON
               CircleAvatar(
                 radius: 50,
-                backgroundColor: const Color(0xFF0BBAF9),
-                child: const Icon(Icons.check, size: 50, color: Colors.white),
+                backgroundColor: _pending ? Colors.orange : const Color(0xFF0BBAF9),
+                child: Icon(_pending ? Icons.hourglass_top : Icons.check, size: 50, color: Colors.white),
               ),
 
               const SizedBox(height: 20),
 
-              const Text(
-                "Payment successful",
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              Text(
+                _pending ? "Payment being confirmed" : "Payment successful",
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
 
               const SizedBox(height: 8),
 
-              const Text(
-                "Thank you for booking. we are expecting you",
+              Text(
+                _pending
+                    ? (widget.bookingData["message"]?.toString() ??
+                        "We have saved your booking and will confirm it as soon as the payment provider confirms your payment.")
+                    : "Thank you for booking. We are expecting you!",
                 textAlign: TextAlign.center,
               ),
 
@@ -147,10 +153,17 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
                       const SizedBox(height: 10),
                       Text("Customer: ${widget.bookingData["name"]?.toString() ?? "N/A"}"),
                       Text("Guests: ${widget.bookingData["guests"]?.toString() ?? "0"}"),
+                      if (widget.bookingData["rooms"] != null)
+                        Text("Rooms: ${widget.bookingData["rooms"]}"),
+                      if (widget.bookingData["nights"] != null)
+                        Text("Nights: ${widget.bookingData["nights"]}"),
                       const SizedBox(height: 10),
-                      Text("Total Paid: ₦${widget.bookingData["total_amount"]?.toString() ?? "0"}"),
-                      const Text("Payment Status: Paid", style: TextStyle(color: Colors.green)),
-                      const Text("Booking Status: Confirmed"),
+                      Text("${_pending ? "Amount" : "Total Paid"}: ₦${widget.bookingData["total_amount"]?.toString() ?? "0"}"),
+                      Text(
+                        "Payment Status: ${_pending ? "Awaiting confirmation" : "Paid"}",
+                        style: TextStyle(color: _pending ? Colors.orange : Colors.green),
+                      ),
+                      Text("Booking Status: ${_pending ? "Pending" : "Confirmed"}"),
                       const Divider(height: 30),
                       const Text("Hotel Overview", style: TextStyle(fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
@@ -159,7 +172,7 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
                       Row(
                         children: [
                           Image.network(
-                            "https://dis-naija.com${widget.room["room_image"]?.toString() ?? ""}",
+                            ApiService.absoluteUrl(widget.room["room_image_url"] ?? widget.room["room_image"]) ?? "",
                             height: 80,
                             width: 100,
                             fit: BoxFit.cover,
@@ -176,7 +189,7 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  widget.service["name"]?.toString() ?? "Hotel",
+                                  (widget.service["business_name"] ?? widget.service["name"])?.toString() ?? "Hotel",
                                   style: const TextStyle(fontWeight: FontWeight.bold),
                                 ),
                                 const SizedBox(height: 4),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../payment/screens/payment_method_screen.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/api_service.dart';
 
 class BookingScreen extends StatefulWidget {
   final Map service;
@@ -73,18 +74,15 @@ class _BookingScreenState extends State<BookingScreen> {
   int _currentIndex = 0;
 
   List<String> _allImages() {
-    final String base = "https://dis-naija.com";
-
-    final List gallery = widget.room["images"] ?? [];
+    final List gallery = widget.room["image_urls"] ?? widget.room["images"] ?? [];
 
     final List raw = [
-      widget.room["room_image"], // main image
+      widget.room["room_image_url"] ?? widget.room["room_image"], // main image
       ...gallery, // gallery images
     ];
 
-    final filtered = raw.where((e) => e != null && e.toString().isNotEmpty);
-
-    return filtered.map((e) => "$base$e").toList();
+    // absolute URLs, no duplicates (main image is usually also in the gallery)
+    return raw.map((e) => ApiService.absoluteUrl(e)).whereType<String>().toSet().toList();
   }
 
   @override
@@ -386,9 +384,10 @@ class _BookingScreenState extends State<BookingScreen> {
                             return const SizedBox(); // Skip current room
                           }
 
-                          final imagePath = otherRoom["room_image"] ?? "";
-                          final imageUrl =
-                              "https://dis-naija.com$imagePath";
+                          final imageUrl = ApiService.absoluteUrl(
+                                  otherRoom["room_image_url"] ??
+                                      otherRoom["room_image"]) ??
+                              "";
 
                           return GestureDetector(
                             onTap: () {

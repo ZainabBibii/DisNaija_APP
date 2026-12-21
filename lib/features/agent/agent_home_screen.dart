@@ -12,12 +12,12 @@ import '../../core/services/local_storage_service.dart';
 import '../../core/widgets/offline_banner.dart';
 
 import '../agent/screens/classification_screen.dart';
-import '../agent/screens/create_service_screen.dart';
 import '../agent/widgets/agent_header.dart';
 
 import '../auth/login_screen.dart';
 
 import '../../core/services/sync_service.dart';
+import '../agent/screens/validate_customer_screen.dart';
 
 class AgentHomeScreen extends StatefulWidget {
   const AgentHomeScreen({super.key});
@@ -432,6 +432,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
               payload["category_id"],
             ),
             "status": raw["failed"] == true ? "sync_failed" : "pending",
+            "sync_error": raw["error_message"]?.toString(),
             "offline": true,
           },
         );
@@ -697,6 +698,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       height: 20,
                     ),
 
+                    _syncStatusBanner(),
+
                     const Text(
                       "Data History",
                       style: TextStyle(
@@ -753,7 +756,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => const CreateServiceStep1(),
+              builder: (_) => const ValidateCustomerScreen(),
             ),
           );
 
@@ -762,6 +765,111 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
         child: const Icon(
           Icons.add,
         ),
+      ),
+    );
+  }
+
+  /// =====================================================
+  /// SYNC STATUS BANNER + RETRY
+  /// =====================================================
+
+  bool _retryingSync = false;
+
+  Future<void> _retrySync() async {
+    if (_retryingSync) return;
+
+    if (!await ConnectivityService.checkInternet()) {
+      _showErrorSnack("You are offline. Sync will start automatically when you reconnect.");
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _retryingSync = true);
+    try {
+      await SyncService.retryFailedItems();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _retryingSync = false);
+
+    await _loadDashboard();
+
+    if (!mounted) return;
+    if (SyncService.authExpired) {
+      _showErrorSnack("Your session has expired. Log in again to finish syncing.");
+    } else {
+      final stillFailed = LocalStorageService.getPendingQueue().where((e) => e["failed"] == true).length;
+      _showErrorSnack(stillFailed == 0 ? "Sync complete" : "$stillFailed item(s) still could not sync – tap a card to see why.");
+    }
+  }
+
+  Future<void> _reLogin() async {
+    // Offline data stays in the queue and syncs after the new login.
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+    if (mounted) await _loadDashboard();
+  }
+
+  Widget _syncStatusBanner() {
+    final queue = LocalStorageService.getPendingQueue();
+    final failed = queue.where((e) => e["failed"] == true).length;
+    final authExpired = SyncService.authExpired;
+
+    if (failed == 0 && !authExpired) {
+      return const SizedBox.shrink();
+    }
+
+    final message = authExpired
+        ? "Your session has expired. Log in again to sync ${queue.length} saved item(s). Nothing has been lost."
+        : "$failed item(s) failed to sync.";
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.sync_problem, color: Colors.red),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message, style: const TextStyle(fontSize: 13))),
+          if (authExpired)
+            TextButton(onPressed: _reLogin, child: const Text("Log in"))
+          else
+            TextButton(
+              onPressed: _retryingSync ? null : _retrySync,
+              child: _retryingSync
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text("Retry"),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showSyncError(Map<String, dynamic> item) {
+    final error = _safeString(item["sync_error"]);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Sync failed"),
+        content: Text(
+          error.isEmpty ? "This service could not be sent to the server yet." : error,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Close")),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _retrySync();
+            },
+            child: const Text("Retry sync"),
+          ),
+        ],
       ),
     );
   }
@@ -976,6 +1084,14 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
             if (status == "sync_failed")
               PopupMenuButton<String>(
                 onSelected: (value) async {
+                  if (value == "retry") {
+                    await _retrySync();
+                    return;
+                  }
+                  if (value == "details") {
+                    _showSyncError(item);
+                    return;
+                  }
                   if (value == "delete") {
                     try {
                       await SyncService.deleteServiceCompletely(
@@ -999,6 +1115,18 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   }
                 },
                 itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: "retry",
+                    child: Text(
+                      "Retry sync",
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: "details",
+                    child: Text(
+                      "Why did it fail?",
+                    ),
+                  ),
                   const PopupMenuItem(
                     value: "delete",
                     child: Text(

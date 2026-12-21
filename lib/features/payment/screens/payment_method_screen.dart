@@ -36,6 +36,7 @@ class _PaymentMethodScreenState
       final data =
           await ApiService.fetchPaymentGateways();
 
+      if (!mounted) return;
       setState(() {
         gateways =
             List<Map<String, dynamic>>.from(data);
@@ -45,6 +46,7 @@ class _PaymentMethodScreenState
         isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => isLoading = false);
     }
   }

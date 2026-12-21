@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/services/api_service.dart';
+import '../../core/widgets/partner_logos_strip.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -232,26 +233,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
               const SizedBox(height: 20),
 
-              Center(
-                child: Column(
-                  children: [
-                    Text(
-                      "In collaboration with",
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Image.asset("assets/images/logo1.png", height: 35),
-                        const SizedBox(width: 20),
-                        Image.asset("assets/images/logo2.png", height: 35),
-                        const SizedBox(width: 20),
-                        Image.asset("assets/images/logo3.png", height: 35),
-                      ],
-                    ),
+              const Center(
+                child: PartnerLogosStrip(
+                  placement: "app_login",
+                  fallbackAssets: [
+                    "assets/images/logo1.png",
+                    "assets/images/logo2.png",
+                    "assets/images/logo3.png",
                   ],
                 ),
               ),

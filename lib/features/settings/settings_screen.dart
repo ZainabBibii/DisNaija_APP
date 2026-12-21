@@ -39,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (permission == LocationPermission.deniedForever) return;
 
+    if (!mounted) return;
     setState(() => isLoading = true);
 
     try {
@@ -50,6 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       Placemark place = placemarks.first;
 
+      if (!mounted) return;
       setState(() {
         tempState = place.administrativeArea ?? "";
         tempLga = place.locality ?? place.subAdministrativeArea ?? "";
@@ -59,9 +61,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SnackBar(content: Text("Location detected")),
       );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Location error: $e")),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Could not detect your location. Please try again.")),
+        );
+      }
     }
 
     if (mounted) setState(() => isLoading = false);
@@ -69,6 +73,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> loadUser() async {
     final savedUser = await AuthService.getUser();
+    if (!mounted) return;
     setState(() => user = savedUser);
   }
 
@@ -78,7 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (picked == null) return;
 
     final token = await AuthService.getToken();
-    if (token == null) return;
+    if (token == null || !mounted) return;
 
     setState(() => isLoading = true);
 
@@ -88,6 +93,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final newProfile = await ApiService.getProfile(token);
       await AuthService.saveUser(newProfile);
 
+      if (!mounted) return;
       setState(() => user = newProfile);
 
       if (!mounted) return;
@@ -121,18 +127,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
               final token = await AuthService.getToken();
               if (token == null) return;
 
+              final value = controller.text.trim();
+              if (value.isEmpty) return;
+
+              if (!context.mounted) return;
               Navigator.pop(context);
+              if (!mounted) return;
               setState(() => isLoading = true);
 
               try {
+                // Previously this only showed a message – nothing was saved.
+                await ApiService.updateProfile(
+                  token,
+                  key == "full_name" ? value : null,
+                  key == "email" ? value : null,
+                );
+
+                final newProfile = await ApiService.getProfile(token);
+                await AuthService.saveUser(newProfile);
+
                 if (!mounted) return;
+                setState(() => user = newProfile);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text("Profile updated successfully")),
                 );
               } catch (e) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(e.toString())),
+                  SnackBar(content: Text(e.toString().replaceFirst("Exception: ", ""))),
                 );
               }
 
@@ -179,7 +201,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               final token = await AuthService.getToken();
               if (token == null) return;
 
+              if (!context.mounted) return;
               Navigator.pop(context);
+              if (!mounted) return;
               setState(() => isLoading = true);
 
               try {
@@ -197,7 +221,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               } catch (e) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(e.toString())),
+                  SnackBar(content: Text(e.toString().replaceFirst("Exception: ", ""))),
                 );
               }
 

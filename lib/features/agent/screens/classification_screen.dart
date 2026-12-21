@@ -905,7 +905,7 @@ if (type == "dropdown") {
       List<Map<String, dynamic>>.from(question["options"] ?? []);
 
   return DropdownButtonFormField<int>(
-    value: saved?["selected_option_id"],
+    initialValue: saved?["selected_option_id"],
     decoration: InputDecoration(
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),

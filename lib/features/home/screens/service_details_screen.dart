@@ -97,17 +97,34 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
       body: FutureBuilder<Map<String, dynamic>>(
         future: _future,
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _errorState(
+              "This business could not be loaded. It may no longer be listed, or you may be offline.",
+              () => setState(() {
+                _future = ApiService.fetchServiceDetails(widget.serviceId);
+                _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId);
+              }),
+            );
+          }
+
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
 
           final data = snapshot.data!;
-          final service = data["service"];
-          final images = data["images"] as List;
-          // ignore: unused_local_variable
-          final reviews = data["reviews"] as List;
-          // ignore: unused_local_variable
-          final facilities = data["facilities"] as List;
+          final service = Map<String, dynamic>.from(data["service"] ?? {});
+          final images = <String>[
+            ...List<dynamic>.from(data["images"] ?? [])
+                .map((e) => ApiService.absoluteUrl(e is Map ? e["image_path"] : e))
+                .whereType<String>(),
+          ];
+          if (images.isEmpty) {
+            final logo = ApiService.absoluteUrl(service["company_logo"]);
+            images.add(logo ?? "");
+          }
+          if (_currentIndex >= images.length) {
+            _currentIndex = 0;
+          }
 
           return CustomScrollView(
             slivers: [
@@ -127,7 +144,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                         children: [
                           Expanded(
                             child: Text(
-                              service["business_name"],
+                              service["business_name"]?.toString() ?? "",
                               style: TextStyle(
                                 color: Theme.of(context).colorScheme.onSurface,
                                 fontSize: 22,
@@ -141,7 +158,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                   color: Colors.yellow, size: 18),
                               const SizedBox(width: 4),
                               Text(
-                                service["rating"].toString(),
+                                ApiService.toDouble(service["rating"]).toStringAsFixed(1),
                                 style: TextStyle(
                                     color: Theme.of(context)
                                         .colorScheme
@@ -166,7 +183,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              service["address"] ?? "",
+                              [
+                                service["address"],
+                                service["lga_name"],
+                                service["state_name"],
+                              ]
+                                  .where((e) => e != null && e.toString().trim().isNotEmpty)
+                                  .join(", "),
                               style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -175,22 +198,23 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                               ),
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 6),
-                            decoration: BoxDecoration(
-                              color:
-                                  AppColors.accentBlue.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Text(
-                              "40% off",
-                              style: TextStyle(
-                                color: AppColors.accentBlue,
-                                fontWeight: FontWeight.w600,
+                          if (ApiService.toDouble(service["min_price"]) > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 6),
+                              decoration: BoxDecoration(
+                                color:
+                                    AppColors.accentBlue.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(20),
                               ),
-                            ),
-                          )
+                              child: Text(
+                                "From ₦${ApiService.toDouble(service["min_price"]).toStringAsFixed(0)}",
+                                style: const TextStyle(
+                                  color: AppColors.accentBlue,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            )
                         ],
                       ),
 
@@ -273,6 +297,29 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                   FutureBuilder<List<dynamic>>(
                                     future: _roomsFuture,
                                     builder: (context, snapshot) {
+                                      if (snapshot.hasError) {
+                                        return Column(
+                                          children: [
+                                            Text(
+                                              "Rooms could not be loaded.",
+                                              style: TextStyle(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurface
+                                                      .withValues(alpha: 0.6)),
+                                            ),
+                                            TextButton(
+                                              onPressed: () => setState(() {
+                                                _roomsFuture = ApiService
+                                                    .fetchRoomCategories(
+                                                        widget.serviceId);
+                                              }),
+                                              child: const Text("Try again"),
+                                            ),
+                                          ],
+                                        );
+                                      }
+
                                       if (!snapshot.hasData) {
                                         return const Center(
                                           child: CircularProgressIndicator(),
@@ -295,14 +342,17 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
 
                                       return Column(
                                         children: rooms.map((room) {
-                                          final imagePath =
-                                              room["room_image"] ?? "";
-
-                                          final imageUrl = imagePath
-                                                  .toString()
-                                                  .startsWith("http")
-                                              ? imagePath
-                                              : "https://dis-naija.com$imagePath";
+                                          final imageUrl = ApiService.absoluteUrl(
+                                                  room["room_image_url"] ??
+                                                      room["room_image"]) ??
+                                              "";
+                                          final maxGuests = ApiService.toInt(
+                                              room["max_guests"]);
+                                          final available = room
+                                                  .containsKey("available_rooms")
+                                              ? ApiService.toInt(
+                                                  room["available_rooms"])
+                                              : null;
 
                                           return GestureDetector(
                                             onTap: () {
@@ -398,7 +448,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                                         const SizedBox(
                                                             height: 4),
                                                         Text(
-                                                          "₦${room["price"]}",
+                                                          "₦${ApiService.toDouble(room["price"]).toStringAsFixed(0)} / night",
                                                           style: TextStyle(
                                                             color: Theme.of(
                                                                     context)
@@ -406,6 +456,32 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                                                 .onSurface,
                                                             fontWeight:
                                                                 FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            height: 4),
+                                                        Text(
+                                                          [
+                                                            if (maxGuests > 0)
+                                                              "Up to $maxGuests guest(s)",
+                                                            if (available !=
+                                                                null)
+                                                              available > 0
+                                                                  ? "$available available tonight"
+                                                                  : "Fully booked tonight",
+                                                          ].join(" · "),
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            color: available ==
+                                                                    0
+                                                                ? Colors.red
+                                                                : Theme.of(
+                                                                        context)
+                                                                    .colorScheme
+                                                                    .onSurface
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.7),
                                                           ),
                                                         ),
                                                         const SizedBox(
@@ -613,6 +689,39 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
 
   int _currentIndex = 0;
 
+  Widget _errorState(String message, VoidCallback onRetry) {
+    return SafeArea(
+      child: Column(
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off, size: 56, color: Colors.grey),
+                    const SizedBox(height: 12),
+                    Text(message, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    ElevatedButton(onPressed: onRetry, child: const Text("Try again")),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTopSection(List images) {
     return SizedBox(
       height: 420,
@@ -623,6 +732,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
             child: Image.network(
               images[_currentIndex],
               fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                color: Colors.black12,
+                child: const Icon(Icons.hotel, size: 60, color: Colors.black26),
+              ),
             ),
           ),
 
@@ -1041,6 +1154,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
 
     if (data["routes"].isEmpty) return;
 
+    if (!mounted) return;
     final points = data["routes"][0]["overview_polyline"]["points"];
 
     setState(() {
@@ -1229,6 +1343,7 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
     _currentPosition = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high);
 
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -1525,6 +1640,7 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
 
     if (data["routes"] == null || data["routes"].isEmpty) return;
 
+    if (!mounted) return;
     final points = data["routes"][0]["overview_polyline"]["points"];
     final duration = data["routes"][0]["legs"][0]["duration"]["text"];
 

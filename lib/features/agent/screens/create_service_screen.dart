@@ -1,18 +1,14 @@
 // ignore_for_file: empty_catches
 
 import 'dart:async';
-
 import 'package:flutter/material.dart';
-
 import '../../../core/models/lga_model.dart';
 import '../../../core/models/state_model.dart';
-
 import '../../../core/services/api_service.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/connectivity_service.dart';
-
+import '../../../core/services/location_service.dart';
 import '../../../core/widgets/offline_banner.dart';
-
 import 'create_service_step2.dart';
 
 class CreateServiceStep1 extends StatefulWidget {
@@ -437,6 +433,17 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
 
     if (!mounted) return;
 
+    // Record where the facility is (shown on the admin facility profile and
+    // used for "Hotels near you"). If the first request fails the agent is
+    // told why and can retry or open settings; they may also skip it.
+    setState(() => submitting = true);
+    final position = await LocationService.requestWithDialog(
+      context,
+      purpose: "Stand at the facility so its GPS location can be recorded.",
+    );
+    if (!mounted) return;
+    setState(() => submitting = false);
+
     await ApiService.saveDraftLocally(
       {
         "step": 1,
@@ -451,6 +458,8 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
           "lga_id": selectedLga?.id,
           "state_name": selectedState?.name,
           "lga_name": selectedLga?.name,
+          if (position != null) "latitude": position.latitude,
+          if (position != null) "longitude": position.longitude,
         },
       },
     );
@@ -470,6 +479,8 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
             "state_name": selectedState!.name,
             "lga_id": selectedLga!.id,
             "lga_name": selectedLga!.name,
+            if (position != null) "latitude": position.latitude,
+            if (position != null) "longitude": position.longitude,
           },
         ),
       ),
