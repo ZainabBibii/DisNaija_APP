@@ -548,29 +548,24 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(
-                  18,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AgentHeader(
-                      user: user,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                // Stats and categories scroll away with the list, so the
+                // business list gets the screen; "Data History" stays pinned.
+                child: RefreshIndicator(
+                  onRefresh: _refreshAll,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
                     ),
-
-                    const SizedBox(
-                      height: 20,
-                    ),
-
-                    /// STATS + CATEGORIES – shrink while the list is scrolled
-                    /// so the business list gets more of the screen.
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeInOut,
-                      alignment: Alignment.topCenter,
-                      child: _headerCollapsed
-                          ? _compactHeader(categories)
-                          : Column(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 18),
+                            AgentHeader(user: user),
+                            const SizedBox(height: 20),
+                            Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 /// STATS
@@ -713,93 +708,83 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                 ),
                               ],
                             ),
-                    ),
-
-                    const SizedBox(
-                      height: 20,
-                    ),
-
-                    _syncStatusBanner(),
-
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            "Data History",
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        _refreshing
-                            ? const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
-                                  ),
-                                ),
-                              )
-                            : TextButton.icon(
-                                onPressed: _refreshAll,
-                                icon: const Icon(Icons.refresh),
-                                label: const Text("Refresh"),
-                              ),
-                      ],
-                    ),
-
-                    const SizedBox(
-                      height: 14,
-                    ),
-
-                    Expanded(
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _onHistoryScroll,
-                        child: RefreshIndicator(
-                          onRefresh: _refreshAll,
-                          child: filteredHistory.isEmpty
-                              ? ListView(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  children: [
-                                    const SizedBox(height: 40),
-                                    selectedCategoryId != null
-                                        ? AppStateView.empty(
-                                            icon: Icons.filter_alt_off_outlined,
-                                            title: "No businesses in this category",
-                                            message: "Choose another category, or tap it again to see all businesses.",
-                                            actionLabel: "Show all",
-                                            onAction: () => _filterCategory(null),
-                                            compact: true,
-                                          )
-                                        : AppStateView.empty(
-                                            icon: Icons.storefront_outlined,
-                                            title: "No businesses yet",
-                                            message: "Businesses you register will appear here. Pull down to refresh.",
-                                            compact: true,
-                                          ),
-                                  ],
-                                )
-                              : ListView.builder(
-                                  physics: const BouncingScrollPhysics(),
-                                  itemCount: filteredHistory.length,
-                                  itemBuilder: (
-                                    context,
-                                    index,
-                                  ) {
-                                    final item = filteredHistory[index];
-
-                                    return _historyCard(
-                                      item,
-                                    );
-                                  },
-                                ),
+                            const SizedBox(height: 20),
+                            _syncStatusBanner(),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _PinnedBar(
+                          height: 56,
+                          color: Theme.of(context).scaffoldBackgroundColor,
+                          child: Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  "Data History",
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              _refreshing
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(12),
+                                      child: SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.4,
+                                        ),
+                                      ),
+                                    )
+                                  : TextButton.icon(
+                                      onPressed: _refreshAll,
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text("Refresh"),
+                                    ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (filteredHistory.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Column(
+                            children: [
+                              const SizedBox(height: 40),
+                              selectedCategoryId != null
+                                  ? AppStateView.empty(
+                                      icon: Icons.filter_alt_off_outlined,
+                                      title: "No businesses in this category",
+                                      message:
+                                          "Choose another category, or tap it again to see all businesses.",
+                                      actionLabel: "Show all",
+                                      onAction: () => _filterCategory(null),
+                                      compact: true,
+                                    )
+                                  : AppStateView.empty(
+                                      icon: Icons.storefront_outlined,
+                                      title: "No businesses yet",
+                                      message:
+                                          "Businesses you register will appear here. Pull down to refresh.",
+                                      compact: true,
+                                    ),
+                            ],
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 90),
+                          sliver: SliverList.builder(
+                            itemCount: filteredHistory.length,
+                            itemBuilder: (context, index) =>
+                                _historyCard(filteredHistory[index]),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -832,73 +817,6 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
   bool _refreshing = false;
 
-  /// Stats and big category cards fold away while the list is scrolled.
-  bool _headerCollapsed = false;
-
-  bool _onHistoryScroll(ScrollNotification n) {
-    if (n.metrics.axis != Axis.vertical) return false;
-    final collapse = n.metrics.pixels > 40;
-    final expand = n.metrics.pixels <= 0;
-    if (collapse && !_headerCollapsed) {
-      setState(() => _headerCollapsed = true);
-    } else if (expand && _headerCollapsed) {
-      setState(() => _headerCollapsed = false);
-    }
-    return false;
-  }
-
-  /// Folded header: a single line of stats and small category chips.
-  Widget _compactHeader(List<Map<String, dynamic>> categories) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: () => setState(() => _headerCollapsed = false),
-            child: Row(
-              children: [
-                Icon(Icons.apartment, size: 18, color: colors.primary),
-                const SizedBox(width: 6),
-                Text("${_safeInt(dashboard!["total_hotels"])} hotels",
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(width: 16),
-                const Icon(Icons.star, size: 18, color: Colors.amber),
-                const SizedBox(width: 4),
-                Text(_safeDouble(dashboard!["avg_rating"]).toStringAsFixed(1),
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                const Spacer(),
-                Icon(Icons.expand_more,
-                    color: colors.onSurface.withValues(alpha: 0.6)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (int i = 0; i < categories.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(_safeString(categories[i]["name"])),
-                      selected:
-                          selectedCategoryId == _safeInt(categories[i]["id"]),
-                      onSelected: (on) => _filterCategory(
-                          on ? _safeInt(categories[i]["id"]) : null),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Refresh button / pull down: send anything waiting to sync, download the
   /// latest data (and the questions + fees needed offline), then redraw.
   Future<void> _refreshAll() async {
@@ -922,7 +840,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     if (_retryingSync) return;
 
     if (!await ConnectivityService.checkInternet()) {
-      AppFeedback.info(context, "You are offline. Sync will start automatically when you reconnect.");
+      AppFeedback.info(context,
+          "You are offline. Sync will start automatically when you reconnect.");
       return;
     }
 
@@ -944,7 +863,10 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
       final stillFailed = LocalStorageService.getPendingQueue()
           .where((e) => e["failed"] == true)
           .length;
-      stillFailed == 0 ? AppFeedback.success(context, "Sync complete") : _showErrorSnack("$stillFailed item(s) still could not sync – tap a card to see why.");
+      stillFailed == 0
+          ? AppFeedback.success(context, "Sync complete")
+          : _showErrorSnack(
+              "$stillFailed item(s) still could not sync – tap a card to see why.");
     }
   }
 
@@ -1276,7 +1198,9 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
                       await _loadDashboard();
                     } catch (e) {
-                      _showErrorSnack(userMessage(e, fallback: "The business could not be deleted. Please try again."));
+                      _showErrorSnack(userMessage(e,
+                          fallback:
+                              "The business could not be deleted. Please try again."));
                     }
                   }
                 },
@@ -1448,4 +1372,33 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
     return icons[index % icons.length];
   }
+}
+
+/// Keeps the "Data History" bar visible at the top while the list scrolls.
+class _PinnedBar extends SliverPersistentHeaderDelegate {
+  _PinnedBar({required this.height, required this.color, required this.child});
+
+  final double height;
+  final Color color;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return Container(
+      color: color,
+      alignment: Alignment.centerLeft,
+      child: child,
+    );
+  }
+
+  @override
+  bool shouldRebuild(_PinnedBar old) =>
+      old.child != child || old.color != color || old.height != height;
 }
