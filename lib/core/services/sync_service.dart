@@ -679,7 +679,13 @@ class SyncService {
       final error = e.toString().toLowerCase();
       final code = e is ApiHttpException ? e.errorCode : null;
 
-      final permanentFailure = code == "DUPLICATE_BUSINESS" ||
+      // The server refused the business itself (missing details, e-mail of
+      // another account type …): retrying cannot help, the agent must fix it.
+      final rejectedBusiness = item.type == "create_service" &&
+          (code == "VALIDATION" || code == "EMAIL_IN_USE");
+
+      final permanentFailure = rejectedBusiness ||
+          code == "DUPLICATE_BUSINESS" ||
           code == "SERVICE_NOT_FOUND" ||
           code == "FORBIDDEN" ||
           (code == null &&
@@ -775,34 +781,11 @@ class SyncService {
   static Future<int?> _getMappedServiceId(
     dynamic serviceId,
   ) async {
+    // Offline IDs are numbers too (timestamps), so a number alone does not
+    // mean the server knows it: check the mapping / pending queue first.
     try {
-      if (serviceId == null) {
-        return null;
-      }
-
-      /// REAL SERVER ID
-      final parsed = int.tryParse(
-        serviceId.toString(),
-      );
-
-      if (parsed != null &&
-          parsed > 0 &&
-          !serviceId.toString().startsWith("temp_")) {
-        return parsed;
-      }
-
-      final mappings = await LocalStorageService.getServiceIdMappings();
-
-      final mapped = mappings[serviceId.toString()];
-
-      if (mapped == null) {
-        return null;
-      }
-
-      return int.tryParse(
-        mapped.toString(),
-      );
-    } catch (e) {
+      return await ApiService.serverServiceId(serviceId);
+    } catch (_) {
       return null;
     }
   }

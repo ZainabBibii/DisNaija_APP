@@ -970,11 +970,13 @@ class ApiService {
     try {
       final online = await ConnectivityService.checkInternet();
 
+      final serverId = online ? await serverServiceId(serviceId) : null;
+
       /// =====================================================
-      /// OFFLINE FIRST
+      /// OFFLINE FIRST (or business still waiting to sync)
       /// =====================================================
 
-      if (!online) {
+      if (!online || serverId == null) {
         final cached = LocalStorageService.getQuestionnaire(
           serviceId,
         );
@@ -1004,7 +1006,7 @@ class ApiService {
           },
           body: jsonEncode({
             "token": token,
-            "service_id": serviceId,
+            "service_id": serverId,
           }),
         ),
       );
@@ -1094,6 +1096,36 @@ class ApiService {
     }
   }
 
+  /// =====================================================
+  /// OFFLINE SERVICE IDS
+  /// A business registered offline gets a temporary ID (a millisecond
+  /// timestamp, or "temp_…"). Until it has synced, the server does not know
+  /// that ID, so anything done to the business must wait in the sync queue.
+  /// =====================================================
+
+  static bool isOfflineServiceId(dynamic id) {
+    final text = id?.toString().trim() ?? "";
+    if (text.isEmpty) return false;
+    if (text.startsWith("temp_")) return true;
+    final n = int.tryParse(text);
+    if (n != null && n > 100000000000) return true; // timestamp, not a DB id
+    return LocalStorageService.getPendingQueue().any((e) =>
+        e["type"] == "create_service" &&
+        e["payload"]?["offline_service_id"]?.toString() == text);
+  }
+
+  /// The server's ID for a business, or null while it is still waiting to sync.
+  static Future<int?> serverServiceId(dynamic id) async {
+    final text = id?.toString().trim() ?? "";
+    if (text.isEmpty) return null;
+    final mappings = await LocalStorageService.getServiceIdMappings();
+    final mapped = mappings[text];
+    if (mapped != null) return int.tryParse(mapped.toString());
+    if (isOfflineServiceId(text)) return null;
+    final n = int.tryParse(text);
+    return (n != null && n > 0) ? n : null;
+  }
+
   static Future<void> saveAnswer(
     Map<String, dynamic> payload, {
     bool skipOfflineQueue = false,
@@ -1108,6 +1140,15 @@ class ApiService {
 
       return;
     }
+
+    /// BUSINESS NOT SYNCED YET – the answer waits in the queue
+    final serverId = await serverServiceId(payload["service_id"]);
+    if (serverId == null) {
+      if (skipOfflineQueue) throw Exception("SERVICE NOT YET SYNCED");
+      await SyncService.queueAnswer(payload);
+      return;
+    }
+    payload = {...payload, "service_id": serverId};
 
     final token = await AuthService.getToken();
 
@@ -1207,11 +1248,26 @@ class ApiService {
     try {
       final online = await ConnectivityService.checkInternet();
 
+      final serverId = online ? await serverServiceId(serviceId) : null;
+
       /// =============================================
-      /// OFFLINE MODE
+      /// OFFLINE MODE (or business still waiting to sync)
       /// =============================================
 
-      if (!online) {
+      if (!online || serverId == null) {
+        final alreadyQueued = LocalStorageService.getPendingQueue().any((e) =>
+            e["type"] == "submit_questionnaire" &&
+            e["payload"]?["service_id"]?.toString() == serviceId.toString());
+
+        if (alreadyQueued) {
+          return {
+            "status": true,
+            "offline": true,
+            "queued": true,
+            "message": "Questionnaire saved and will sync automatically",
+          };
+        }
+
         final queueItem = {
           "id": DateTime.now().millisecondsSinceEpoch.toString(),
           "type": "submit_questionnaire",
@@ -1254,7 +1310,7 @@ class ApiService {
           },
           body: jsonEncode({
             "token": token,
-            "service_id": serviceId,
+            "service_id": serverId,
           }),
         ),
       );
@@ -1269,10 +1325,7 @@ class ApiService {
 
       return data;
     } catch (e) {
-      if (e is ApiHttpException) rethrow;
-      throw Exception(
-        "QUESTIONNAIRE ERROR: $e",
-      );
+      rethrow;
     }
   }
 
@@ -1282,11 +1335,13 @@ class ApiService {
     try {
       final online = await ConnectivityService.checkInternet();
 
+      final serverId = online ? await serverServiceId(serviceId) : null;
+
       /// ============================================
-      /// OFFLINE MODE
+      /// OFFLINE MODE (or business still waiting to sync)
       /// ============================================
 
-      if (!online) {
+      if (!online || serverId == null) {
         /// BILLING LAST RECEIVED FROM THE SERVER
         final cached = LocalStorageService.getBilling(
           serviceId,
@@ -1320,7 +1375,7 @@ class ApiService {
           },
           body: jsonEncode({
             "token": token,
-            "service_id": serviceId,
+            "service_id": serverId,
           }),
         ),
       );
@@ -1434,9 +1489,9 @@ class ApiService {
     final data = safeJsonDecode(response.body);
 
     if (data["status"] != true) {
-      throw Exception(
-        data["message"] ?? "Failed to create service",
-      );
+      // Keeps the server's error_code (VALIDATION, EMAIL_IN_USE, …) so sync
+      // can tell a rejection from a network problem.
+      throw ApiHttpException(response.statusCode, response.body);
     }
 
     return data;
@@ -1544,8 +1599,10 @@ class ApiService {
   }) async {
     final online = await ConnectivityService.checkInternet();
 
-    /// OFFLINE
-    if (!online && !skipOfflineQueue) {
+    final serverId = online ? await serverServiceId(serviceId) : null;
+
+    /// OFFLINE (or business still waiting to sync)
+    if ((!online || serverId == null) && !skipOfflineQueue) {
       await SyncService.queueImageUpload(
         serviceId: serviceId,
         imagePaths: images.map((e) => e.path).toList(),
@@ -1553,6 +1610,8 @@ class ApiService {
 
       return;
     }
+
+    if (serverId == null) throw Exception("SERVICE NOT YET SYNCED");
 
     final token = await AuthService.getToken();
 
@@ -1565,7 +1624,7 @@ class ApiService {
 
     request.fields['token'] = token ?? "";
 
-    request.fields['service_id'] = serviceId.toString();
+    request.fields['service_id'] = serverId.toString();
 
     for (int i = 0; i < images.length; i++) {
       request.files.add(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/connectivity_service.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/services/sync_service.dart';
 import '../../../core/utils/user_message.dart';
 import '../../../core/widgets/offline_banner.dart';
 import 'billing_summary_screen.dart';
@@ -79,6 +80,141 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
       _queued("upload_images");
 
   bool get canEditAnswers => !questionnaireSubmitted;
+
+  bool syncing = false;
+
+  /// The queued "register this business" item, while it has not synced.
+  Map<String, dynamic>? get _createItem {
+    for (final e in _queue) {
+      if (e is Map &&
+          e["type"] == "create_service" &&
+          e["payload"]?["offline_service_id"]?.toString() == serviceId.toString()) {
+        return Map<String, dynamic>.from(e);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _syncNow() async {
+    if (syncing) return;
+    if (!await ConnectivityService.checkInternet()) {
+      _snack("You are offline. It will sync automatically when you are back online.");
+      return;
+    }
+    setState(() => syncing = true);
+    try {
+      await SyncService.retryFailedItems();
+      await SyncService.syncPendingQueue();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => syncing = false);
+
+    final item = _createItem;
+    if (item == null) {
+      _snack("Synced successfully.");
+      Navigator.pop(context, true);
+      return;
+    }
+    final reason = item["error_message"]?.toString() ?? "";
+    _snack(reason.isEmpty ? "Not synced yet. It will try again automatically." : reason);
+    setState(() {});
+  }
+
+  Future<void> _editDetails() async {
+    final item = _createItem;
+    if (item == null) return;
+    final data = Map<String, dynamic>.from(item["payload"] ?? {});
+    const fields = {
+      "business_name": "Business name",
+      "contact_person": "Contact person",
+      "email": "Business owner e-mail",
+      "phone": "Phone",
+      "address": "Address",
+    };
+    final controllers = {
+      for (final k in fields.keys) k: TextEditingController(text: data[k]?.toString() ?? ""),
+    };
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text("Fix business details",
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                const Text(
+                  "Correct the details below, then save to sync again. "
+                  "The owner e-mail must be the business owner's own address.",
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                for (final entry in fields.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextFormField(
+                      controller: controllers[entry.key],
+                      keyboardType: entry.key == "email"
+                          ? TextInputType.emailAddress
+                          : entry.key == "phone"
+                              ? TextInputType.phone
+                              : TextInputType.text,
+                      decoration: InputDecoration(
+                        labelText: entry.value,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (v) {
+                        final text = v?.trim() ?? "";
+                        if (text.isEmpty) return "${entry.value} is required";
+                        if (entry.key == "email" &&
+                            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
+                          return "Enter a valid e-mail address";
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (formKey.currentState?.validate() == true) Navigator.pop(ctx, true);
+                  },
+                  child: const Text("Save and sync"),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (saved != true) return;
+    for (final k in fields.keys) {
+      data[k] = controllers[k]!.text.trim();
+    }
+    await LocalStorageService.updateQueueItem({
+      ...item,
+      "payload": data,
+      "failed": false,
+      "processing": false,
+      "retry_count": 0,
+      "error_message": null,
+    });
+    widget.item["business_name"] = data["business_name"];
+    widget.item["payload"] = data;
+    widget.item["status"] = "pending";
+    if (!mounted) return;
+    setState(() {});
+    await _syncNow();
+  }
 
   int get answeredCount {
     if (questions.isNotEmpty) return questions.where(_isAnswered).length;
@@ -336,6 +472,10 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                       ],
                     ),
                   ),
+                  if (_createItem != null) ...[
+                    const SizedBox(height: 14),
+                    _syncCard(),
+                  ],
                   const SizedBox(height: 18),
                   const Text("Progress", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 10),
@@ -430,6 +570,64 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                 ],
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _syncCard() {
+    final item = _createItem!;
+    final failed = item["failed"] == true;
+    final reason = item["error_message"]?.toString() ?? "";
+    final color = failed ? Colors.red : Colors.orange;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(failed ? Icons.error_outline : Icons.cloud_upload_outlined, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  failed ? "The server did not accept this business" : "Waiting to sync",
+                  style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            reason.isNotEmpty
+                ? reason
+                : "It is saved on this phone and will be sent automatically when you are online.",
+            style: const TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                onPressed: syncing ? null : _syncNow,
+                icon: syncing
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.sync),
+                label: Text(syncing ? "Syncing…" : "Sync now"),
+              ),
+              OutlinedButton.icon(
+                onPressed: syncing ? null : _editDetails,
+                icon: const Icon(Icons.edit),
+                label: const Text("Fix details"),
+              ),
+            ],
           ),
         ],
       ),
