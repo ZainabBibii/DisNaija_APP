@@ -105,15 +105,14 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
     });
   }
 
-  Map<String, dynamic> _agentView = const {};
-
   /// Status for the registering agent: waiting for approval, approved with
   /// the registration fee still due (pay), approved, or rejected.
   Widget _agentStatusBanner(Map<String, dynamic> view) {
-    _agentView = view;
     final status = (view["status"] ?? "").toString().toLowerCase();
-    final paid = (view["payment_status"] ?? "").toString().toLowerCase() == "paid";
     final fee = double.tryParse(view["registration_fee"]?.toString() ?? "") ?? 0;
+    const paidStatuses = {"paid", "completed", "complete", "success", "successful", "confirmed"};
+    final paid = paidStatuses.contains((view["payment_status"] ?? "").toString().toLowerCase()) ||
+        (view.containsKey("registration_fee") && fee <= 0);
     final approved = status == "approved" || status == "onboarded";
 
     late final Color color;
@@ -139,7 +138,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
       color = Colors.green;
       icon = Icons.verified;
       title = status == "onboarded" ? "Approved and onboarded" : "Approved";
-      message = "This business is live. Guests can find and book it.";
+      message = "Registration is complete and paid. This business is live on DisNaija.";
       action = "View bill";
     } else if (view.isEmpty) {
       color = Colors.grey;
@@ -398,7 +397,9 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                   const SizedBox(height: 6),
 
                                   Text(
-                                    "Choose any room of your choice",
+                                    widget.agentPreview
+                                        ? "Room types and rates registered for this business"
+                                        : "Choose any room of your choice",
                                     style: TextStyle(
                                       color: Theme.of(context)
                                           .colorScheme
@@ -448,7 +449,9 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
 
                                       if (rooms.isEmpty) {
                                         return Text(
-                                          "No rooms are available for booking at the moment.",
+                                          widget.agentPreview
+                                              ? "No room types have been added for this business yet."
+                                              : "No rooms are available for booking at the moment.",
                                           style: TextStyle(
                                               color: Theme.of(context)
                                                   .colorScheme
@@ -472,7 +475,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                               : null;
 
                                           return GestureDetector(
-                                            onTap: () {
+                                            // Agents only view rooms; they cannot book.
+                                            onTap: widget.agentPreview ? null : () {
                                               setState(() {
                                                 if (_selectedRoom?["id"] ==
                                                     room["id"]) {
@@ -747,7 +751,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                               final lng = double.tryParse(
                                   service["longitude"].toString());
 
-                              if (lat == null || lng == null) return;
+                              if (lat == null || lng == null) {
+                                AppFeedback.info(context, "The map location for this business has not been added yet.");
+                                return;
+                              }
 
                               Navigator.push(
                                 context,
@@ -760,9 +767,6 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                   ),
                                 ),
                               );
-                            } else if (widget.agentPreview &&
-                                _agentView["is_public"] != true) {
-                              AppFeedback.info(context, "Guests can book once this business is approved.");
                             } else {
                               // Open booking screen
                               Navigator.push(
