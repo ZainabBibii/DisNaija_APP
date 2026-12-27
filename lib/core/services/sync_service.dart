@@ -1311,14 +1311,10 @@ class SyncService {
       /// GET AMOUNT
       /// ============================================
 
-      final amount = match["price"] ??
-          match["amount"] ??
-          match["fee_amount"] ??
-          match["rate"] ??
-          "0";
+      final amount = ApiService.rateChartFee(match);
 
       return {
-        "amount": amount.toString(),
+        "amount": amount.toStringAsFixed(2),
         "rating": category,
       };
     } catch (e) {

@@ -45,6 +45,20 @@ class ApiHttpException implements Exception {
 }
 
 class ApiService {
+  /// The site sits behind a CDN that can keep old responses (it served a
+  /// cached "301 Moved Permanently" for API addresses). A unique query value
+  /// makes every API read come from the server.
+  static double rateChartFee(Map rate) {
+    final price = double.tryParse(rate["price"]?.toString() ?? "") ?? 0;
+    if (price > 0) return price;
+    return double.tryParse(rate["fee_amount"]?.toString() ?? "") ?? 0;
+  }
+
+  static Uri freshUri(Uri uri) => uri.replace(queryParameters: {
+        ...uri.queryParameters,
+        "_ts": DateTime.now().millisecondsSinceEpoch.toString(),
+      });
+
   /// =====================================================
   /// SAFE JSON DECODE
   /// =====================================================
@@ -179,7 +193,7 @@ class ApiService {
         },
       );
 
-      final response = await _retryRequest(() => http.get(uri));
+      final response = await _retryRequest(() => http.get(freshUri(uri)));
       final data = safeJsonDecode(response.body);
 
       if (data["status"] == true && data["data"] is List) {
@@ -216,7 +230,7 @@ class ApiService {
     final cacheKey = "partner_logos_$placement";
     try {
       final response = await _retryRequest(
-        () => http.get(Uri.parse("$baseUrl/partner-logos.php?placement=$placement")),
+        () => http.get(freshUri(Uri.parse("$baseUrl/partner-logos.php?placement=$placement"))),
         maxAttempts: 2,
       );
       final data = safeJsonDecode(response.body);
@@ -242,7 +256,7 @@ class ApiService {
     const cacheKey = "app_config";
     try {
       final response = await _retryRequest(
-        () => http.get(Uri.parse("$baseUrl/app-config.php")),
+        () => http.get(freshUri(Uri.parse("$baseUrl/app-config.php"))),
         maxAttempts: 2,
       );
       final data = safeJsonDecode(response.body);
@@ -296,7 +310,7 @@ class ApiService {
     }
 
     try {
-      final response = await _retryRequest(() => http.get(uri));
+      final response = await _retryRequest(() => http.get(freshUri(uri)));
       final data = safeJsonDecode(response.body);
 
       if (data["status"] == true && data["data"] is List) {
@@ -406,8 +420,7 @@ class ApiService {
       }
 
       final response = await _retryRequest(
-        () => http.get(
-          Uri.parse(url),
+        () => http.get(freshUri(Uri.parse(url)),
         ),
       );
 
@@ -585,7 +598,7 @@ class ApiService {
       );
 
       final response = await _retryRequest(
-        () => http.get(uri),
+        () => http.get(freshUri(uri)),
       );
 
       final data = safeJsonDecode(
@@ -1675,10 +1688,9 @@ class ApiService {
       /// =====================================================
 
       final response = await _retryRequest(
-        () => http.get(
-          Uri.parse(
+        () => http.get(freshUri(Uri.parse(
             "${agentBaseUrl}get_dynamic_fields.php?category_id=$categoryId",
-          ),
+          )),
         ),
       );
 
@@ -2007,11 +2019,8 @@ class ApiService {
         );
       }
 
-      // The server bills from "price", so use it first to match.
-      final amount = double.tryParse(
-            (rate["price"] ?? rate["fee_amount"] ?? "0").toString(),
-          ) ??
-          0;
+      // Same rule as the server: "price" when set, otherwise "fee_amount".
+      final amount = rateChartFee(rate);
 
       /// ============================================
       /// GENERATE OFFLINE INVOICE

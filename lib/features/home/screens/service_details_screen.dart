@@ -1139,7 +1139,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
         "&destination=${destination.latitude},${destination.longitude}"
         "&mode=$_travelMode";
 
-    final response = await http.get(Uri.parse(url));
+    final response = await http.get(ApiService.freshUri(Uri.parse(url)));
     final data = json.decode(response.body);
 
     if (data["routes"].isEmpty) return;
@@ -1625,7 +1625,7 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
       "destination": "${destination.latitude},${destination.longitude}",
     });
 
-    final response = await http.get(uri);
+    final response = await http.get(ApiService.freshUri(uri));
     final data = jsonDecode(response.body);
 
     if (data["routes"] == null || data["routes"].isEmpty) return;
