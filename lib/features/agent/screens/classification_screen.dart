@@ -18,11 +18,15 @@ class ClassificationScreen extends StatefulWidget {
   final int categoryId;
   final int? offlineServiceId;
 
+  /// Open straight at this question (e.g. "continue" or a chosen section).
+  final int? initialQuestionIndex;
+
   const ClassificationScreen({
     super.key,
     required this.serviceId,
     required this.categoryId,
     this.offlineServiceId,
+    this.initialQuestionIndex,
   });
 
   @override
@@ -55,6 +59,116 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
   int currentQuestionIndex = 0;
 
   int? activeIntroSectionIndex;
+
+  /// =====================================================
+  /// BACKGROUND SAVING
+  /// The tick shows at once; answers are sent in the background, one request
+  /// per question at a time, and only the latest choice is sent.
+  /// =====================================================
+
+  final Map<int, Map<String, dynamic>> _pendingSaves = {};
+
+  final Set<int> _savingQuestions = {};
+
+  final Map<int, Timer> _textTimers = {};
+
+  Timer? _draftTimer;
+
+  bool _saveErrorShown = false;
+
+  void _setAnswer(
+    Map<String, dynamic> question,
+    Map<String, dynamic> saved, {
+    bool debounce = false,
+  }) {
+    final questionId = _asId(question["id"]);
+
+    if (!debounce) {
+      setState(() {
+        question["saved_answer"] = saved;
+      });
+    } else {
+      question["saved_answer"] = saved;
+    }
+
+    _draftTimer?.cancel();
+    _draftTimer = Timer(
+      const Duration(milliseconds: 400),
+      saveQuestionnaireDraft,
+    );
+
+    final payload = {
+      "service_id": widget.offlineServiceId ?? widget.serviceId,
+      "question_id": questionId,
+      ...saved,
+      "score": ApiService.scoreForAnswer(question, saved),
+    };
+
+    _textTimers[questionId]?.cancel();
+    if (debounce) {
+      _textTimers[questionId] = Timer(
+        const Duration(milliseconds: 700),
+        () => _queueSave(questionId, payload),
+      );
+    } else {
+      _queueSave(questionId, payload);
+    }
+  }
+
+  void _queueSave(int questionId, Map<String, dynamic> payload) {
+    _pendingSaves[questionId] = payload;
+    if (_savingQuestions.contains(questionId)) return;
+    _drainSaves(questionId);
+  }
+
+  Future<void> _drainSaves(int questionId) async {
+    _savingQuestions.add(questionId);
+    try {
+      while (_pendingSaves.containsKey(questionId)) {
+        final payload = _pendingSaves.remove(questionId)!;
+        try {
+          await ApiService.saveAnswer(payload);
+        } catch (e) {
+          if (mounted && !_saveErrorShown) {
+            _saveErrorShown = true;
+            _showError(userMessage(e));
+          }
+        }
+      }
+    } finally {
+      _savingQuestions.remove(questionId);
+    }
+  }
+
+  /// Waits until every answer has been sent (or queued for sync).
+  Future<void> _flushSaves() async {
+    for (final entry in _textTimers.entries.toList()) {
+      if (entry.value.isActive) {
+        entry.value.cancel();
+        final q = allQuestions.firstWhere(
+          (q) => _asId(q["id"]) == entry.key,
+          orElse: () => {},
+        );
+        if (q["saved_answer"] is Map) {
+          _queueSave(entry.key, {
+            "service_id": widget.offlineServiceId ?? widget.serviceId,
+            "question_id": entry.key,
+            ...Map<String, dynamic>.from(q["saved_answer"]),
+            "score": ApiService.scoreForAnswer(
+              q,
+              Map<String, dynamic>.from(q["saved_answer"]),
+            ),
+          });
+        }
+      }
+    }
+    _textTimers.clear();
+    _draftTimer?.cancel();
+    await saveQuestionnaireDraft();
+    while (_pendingSaves.isNotEmpty || _savingQuestions.isNotEmpty) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+  }
 
   /// =====================================================
   /// CONNECTIVITY
@@ -94,6 +208,27 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
   @override
   void dispose() {
     _connectivitySubscription?.cancel();
+
+    // Leaving the screen: send any text still waiting for its pause.
+    for (final entry in _textTimers.entries) {
+      if (!entry.value.isActive) continue;
+      entry.value.cancel();
+      final q = allQuestions.firstWhere(
+        (q) => _asId(q["id"]) == entry.key,
+        orElse: () => {},
+      );
+      if (q["saved_answer"] is Map) {
+        final saved = Map<String, dynamic>.from(q["saved_answer"]);
+        _queueSave(entry.key, {
+          "service_id": widget.offlineServiceId ?? widget.serviceId,
+          "question_id": entry.key,
+          ...saved,
+          "score": ApiService.scoreForAnswer(q, saved),
+        });
+      }
+    }
+    _draftTimer?.cancel();
+    saveQuestionnaireDraft();
 
     super.dispose();
   }
@@ -222,6 +357,16 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       }
 
       /// =============================================
+      /// OPENED AT A CHOSEN QUESTION
+      /// =============================================
+
+      if (widget.initialQuestionIndex != null && allQuestions.isNotEmpty) {
+        currentQuestionIndex = widget.initialQuestionIndex!
+            .clamp(0, allQuestions.length - 1);
+        activeIntroSectionIndex = null;
+      }
+
+      /// =============================================
       /// FIRST TIME SECTION
       /// =============================================
 
@@ -321,25 +466,6 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
   }
 
   /// =====================================================
-  /// SAVE SINGLE ANSWER
-  /// =====================================================
-
-  Future<void> saveAnswer({
-    required int questionId,
-    required int optionId,
-    required int score,
-  }) async {
-    await ApiService.saveAnswer(
-      {
-        "service_id": widget.offlineServiceId ?? widget.serviceId,
-        "question_id": questionId,
-        "selected_option_id": optionId,
-        "score": score,
-      },
-    );
-  }
-
-  /// =====================================================
   /// NEXT QUESTION
   /// =====================================================
 
@@ -378,6 +504,9 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     });
 
     try {
+      // Make sure every answer has been sent (or queued) before submitting.
+      await _flushSaves();
+
       final result = await ApiService.submitQuestionnaire(
         widget.serviceId,
       );
@@ -873,8 +1002,8 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
             );
 
             return GestureDetector(
-              onTap: () async {
-                List updated = List.from(
+              onTap: () {
+                List<int> updated = List<int>.from(
                   selectedIds,
                 );
 
@@ -888,27 +1017,10 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                   );
                 }
 
-                // Show the tick straight away and keep it on the phone first,
-                // so nothing is lost if the network is slow or drops.
-                final saved = {"selected_option_ids": updated};
-                setState(() {
-                  question["saved_answer"] = saved;
-                });
-                await saveQuestionnaireDraft();
-
-                try {
-                  await ApiService.saveAnswer({
-                    "service_id": widget.offlineServiceId ?? widget.serviceId,
-                    "question_id": question["id"],
-                    "selected_option_ids": updated,
-                    "score": ApiService.scoreForAnswer(
-                      Map<String, dynamic>.from(question),
-                      saved,
-                    ),
-                  });
-                } catch (e) {
-                  if (mounted) _showError(userMessage(e));
-                }
+                _setAnswer(
+                  question,
+                  {"selected_option_ids": updated},
+                );
               },
               child: optionUI(
                 text: option["option_text"].toString(),
@@ -932,23 +1044,16 @@ if (type == "text") {
         borderRadius: BorderRadius.circular(16),
       ),
     ),
-    onChanged: (value) async {
-      question["saved_answer"] = {
-        "answer_text": value,
-      };
-
-      await ApiService.saveAnswer({
-        "service_id":
-            widget.offlineServiceId ?? widget.serviceId,
-        "question_id": question["id"],
-        "answer_text": value,
-      });
-
-      await saveQuestionnaireDraft();
-
-      if (mounted) {
-        setState(() {});
-      }
+    onChanged: (value) {
+      final hadText =
+          (saved?["answer_text"] ?? "").toString().trim().isNotEmpty;
+      _setAnswer(
+        question,
+        {"answer_text": value},
+        debounce: true,
+      );
+      // Redraw only when "answered" changes (enables / disables Next).
+      if (hadText != value.trim().isNotEmpty) setState(() {});
     },
   );
 }
@@ -960,7 +1065,9 @@ if (type == "dropdown") {
       List<Map<String, dynamic>>.from(question["options"] ?? []);
 
   return DropdownButtonFormField<int>(
-    initialValue: saved?["selected_option_id"],
+    initialValue: saved?["selected_option_id"] == null
+        ? null
+        : _asId(saved?["selected_option_id"]),
     decoration: InputDecoration(
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -977,28 +1084,13 @@ if (type == "dropdown") {
         ),
       );
     }).toList(),
-    onChanged: (value) async {
+    onChanged: (value) {
       if (value == null) return;
 
-      final selectedOption = options.firstWhere(
-        (o) => o["id"] == value,
+      _setAnswer(
+        question,
+        {"selected_option_id": value},
       );
-
-      await saveAnswer(
-        questionId: _asId(question["id"]),
-        optionId: value,
-        score: (selectedOption["score"] ?? 0) as int,
-      );
-
-      if (!mounted) return;
-
-      setState(() {
-        question["saved_answer"] = {
-          "selected_option_id": value,
-        };
-      });
-
-      await saveQuestionnaireDraft();
     },
   );
 }
@@ -1014,22 +1106,11 @@ if (type == "dropdown") {
               option["id"].toString();
 
           return GestureDetector(
-            onTap: () async {
-              await saveAnswer(
-                questionId: _asId(question["id"]),
-                optionId: _asId(option["id"]),
-                score: (option["score"] ?? 0) as int,
+            onTap: () {
+              _setAnswer(
+                question,
+                {"selected_option_id": _asId(option["id"])},
               );
-
-              if (!mounted) return;
-
-              setState(() {
-                question["saved_answer"] = {
-                  "selected_option_id": option["id"],
-                };
-              });
-
-              await saveQuestionnaireDraft();
             },
             child: optionUI(
               text: option["option_text"].toString(),

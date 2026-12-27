@@ -11,7 +11,7 @@ import '../../core/services/local_storage_service.dart';
 
 import '../../core/widgets/offline_banner.dart';
 
-import '../agent/screens/classification_screen.dart';
+import '../agent/screens/service_detail_screen.dart';
 import '../agent/widgets/agent_header.dart';
 
 import '../auth/login_screen.dart';
@@ -350,6 +350,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     Map<String, dynamic> item,
   ) {
     return {
+      // keep everything the server sent (address, progress counts, …)
+      ...item,
       "id": item["id"],
       "business_name": _safeString(
         item["business_name"],
@@ -434,6 +436,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
             "status": raw["failed"] == true ? "sync_failed" : "pending",
             "sync_error": raw["error_message"]?.toString(),
             "offline": true,
+            "payload": payload,
+            "offline_created_at": raw["created_at"]?.toString(),
           },
         );
       }
@@ -967,14 +971,6 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
     return GestureDetector(
       onTap: () async {
-        if (status != "pending" && status != "sync_failed") {
-          return;
-        }
-
-        final categoryId = _safeInt(
-          item["category_id"],
-        );
-
         // IDs can arrive as text (server JSON, or services saved offline).
         final rawId = item["id"]?.toString() ?? "";
         final serviceId = int.tryParse(rawId) ??
@@ -987,20 +983,14 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
           return;
         }
 
-        final result = await Navigator.push(
+        await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ClassificationScreen(
-              serviceId: serviceId,
-              categoryId: categoryId,
-              offlineServiceId: item["offline"] == true ? serviceId : null,
-            ),
+            builder: (_) => ServiceDetailScreen(item: item),
           ),
         );
 
-        if (result == true) {
-          await _loadDashboard();
-        }
+        if (mounted) await _loadDashboard();
       },
       child: Container(
         margin: const EdgeInsets.only(
