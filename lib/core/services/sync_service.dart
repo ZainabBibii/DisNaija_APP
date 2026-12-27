@@ -16,8 +16,6 @@ import '../utils/user_message.dart';
 class SyncService {
   static const uuid = Uuid();
 
-  static bool _isSyncing = false;
-
   /// Set when the server says the agent's login token has expired.
   /// Sync pauses (nothing is marked failed) until the agent logs in again.
   static bool _authExpired = false;
@@ -31,14 +29,19 @@ class SyncService {
   /// Human-readable reason from any sync exception.
   static String describeError(Object e) {
     if (e is ApiHttpException) {
-      if (e.isAuthExpired) return "Your session has expired. Log in again to sync.";
-      if (e.serverMessage != null && e.serverMessage!.isNotEmpty) return e.serverMessage!;
+      if (e.isAuthExpired) {
+        return "Your session has expired. Log in again to sync.";
+      }
+      if (e.serverMessage != null && e.serverMessage!.isNotEmpty) {
+        return e.serverMessage!;
+      }
       return "Server error (${e.statusCode}). It will be retried.";
     }
     if (e is SocketException || e is TimeoutException) {
       return "No connection to the server. It will be retried.";
     }
-    return userMessage(e, fallback: "Could not sync this item. It will be retried.");
+    return userMessage(e,
+        fallback: "Could not sync this item. It will be retried.");
   }
 
   /// Agent pressed "Retry sync": give every failed item a fresh set of attempts.
@@ -150,37 +153,44 @@ class SyncService {
   /// FULL SYNC
   /// =====================================================
 
-  static Future<void> startFullSync() async {
-    if (_isSyncing) {
-      return;
-    }
+  static Future<void>? _fullSyncRun;
 
-    _isSyncing = true;
+  /// Sends anything waiting, then downloads the dashboard data. Requests run
+  /// side by side. A second call while one is running waits for that run
+  /// instead of starting another.
+  static Future<void> startFullSync() {
+    return _fullSyncRun ??=
+        _runFullSync().whenComplete(() => _fullSyncRun = null);
+  }
 
+  static Future<void> _runFullSync() async {
     try {
-      final online = await ConnectivityService.checkInternet();
-
-      if (!online) {
+      if (!await ConnectivityService.checkInternet()) {
         return;
       }
+
+      // Uploads first, so the dashboard below already includes them.
       await syncPendingQueue();
 
-      await refreshDashboardCache();
-
-      await refreshProfileCache();
-
-      await refreshCategories();
-
-      await refreshServices();
-
-      await ApiService.fetchRateChart();
-
-      await refreshQuestionnaireTemplates();
+      await Future.wait([
+        refreshDashboardCache(),
+        refreshProfileCache(),
+        refreshCategories(),
+        refreshServices(),
+        _quiet(ApiService.fetchRateChart),
+      ]);
 
       await LocalStorageService.updateLastSyncTime();
-    } finally {
-      _isSyncing = false;
-    }
+    } catch (_) {}
+
+    // Offline questions and fees: in the background, not on every refresh.
+    unawaited(refreshQuestionnaireTemplates());
+  }
+
+  static Future<void> _quiet(Future<dynamic> Function() task) async {
+    try {
+      await task();
+    } catch (_) {}
   }
 
   /// =====================================================
@@ -549,7 +559,6 @@ class SyncService {
           (item.type == "save_answer" ||
               item.type == "submit_questionnaire" ||
               item.type == "upload_images")) {
-
         final localServiceId = item.payload["service_id"]?.toString();
 
         if (localServiceId == null) {
@@ -1227,7 +1236,6 @@ class SyncService {
       await LocalStorageService.saveServiceIdMappings(
         mappings,
       );
-
     } catch (e) {
       rethrow;
     }
@@ -1350,8 +1358,7 @@ class SyncService {
       await LocalStorageService.addToQueue(
         item.toJson(),
       );
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   /// =====================================================
@@ -1361,18 +1368,14 @@ class SyncService {
   static Future<void> _syncDynamicField(
     OfflineQueueModel item,
   ) async {
-
     try {
       final originalServiceId = item.payload["service_id"];
-
 
       final mappedId = await _getMappedServiceId(
         originalServiceId,
       );
 
-
       if (mappedId == null) {
-
         throw Exception(
           "SERVICE NOT YET SYNCED",
         );
@@ -1384,14 +1387,11 @@ class SyncService {
         mappedId,
       );
 
-
       await ApiService.saveDynamicField(
         payload: payload,
         skipOfflineQueue: true,
       );
-
     } catch (e) {
-
       rethrow;
     }
   }
@@ -1460,17 +1460,35 @@ class SyncService {
 
   /// Saves the rating questions and form fields of every category on the
   /// phone, so an agent can register and rate a business with no internet.
-  static Future<void> refreshQuestionnaireTemplates() async {
-    for (final raw in LocalStorageService.getCategories()) {
-      final id = int.tryParse((raw is Map ? raw["id"] : null)?.toString() ?? "");
-      if (id == null) continue;
-      try {
-        await ApiService.fetchQuestionnaireTemplate(id);
-      } catch (_) {}
-      try {
-        await ApiService.fetchDynamicFields(id);
-      } catch (_) {}
+  static DateTime? _templatesSavedAt;
+  static Future<void>? _templatesRun;
+
+  static Future<void> refreshQuestionnaireTemplates({bool force = false}) {
+    final fresh = _templatesSavedAt != null &&
+        DateTime.now().difference(_templatesSavedAt!) <
+            const Duration(hours: 6);
+    if (fresh && !force) return Future.value();
+    return _templatesRun ??=
+        _saveTemplates().whenComplete(() => _templatesRun = null);
+  }
+
+  static Future<void> _saveTemplates() async {
+    final ids = <int>[
+      for (final raw in LocalStorageService.getCategories())
+        if (int.tryParse((raw is Map ? raw["id"] : null)?.toString() ?? "")
+            case final int id)
+          id,
+    ];
+    // A few categories at a time, so the phone and server are not flooded.
+    for (var i = 0; i < ids.length; i += 4) {
+      await Future.wait([
+        for (final id in ids.skip(i).take(4)) ...[
+          _quiet(() => ApiService.fetchQuestionnaireTemplate(id)),
+          _quiet(() => ApiService.fetchDynamicFields(id)),
+        ],
+      ]);
     }
+    if (ids.isNotEmpty) _templatesSavedAt = DateTime.now();
   }
 
   static Future<void> refreshServices() async {
