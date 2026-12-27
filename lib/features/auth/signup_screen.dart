@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/services/api_service.dart';
-import '../../core/utils/user_message.dart';
+import '../../core/widgets/app_feedback.dart';
+import '../../core/utils/validators.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -22,10 +23,11 @@ class _SignupScreenState extends State<SignupScreen> {
     final email = emailController.text.trim();
     final password = passwordController.text.trim();
 
-    if (name.isEmpty || email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("All fields required")),
-      );
+    final problem = Validators.required(name, "Full name") ??
+        Validators.email(email) ??
+        Validators.password(password);
+    if (problem != null) {
+      AppFeedback.error(context, problem);
       return;
     }
 
@@ -36,17 +38,16 @@ class _SignupScreenState extends State<SignupScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Registration successful")),
+      AppFeedback.success(
+        context,
+        "Account created. Check your e-mail to verify your address, then log in.",
       );
 
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userMessage(e))),
-      );
+      AppFeedback.error(context, e);
     }
 
     if (mounted) {

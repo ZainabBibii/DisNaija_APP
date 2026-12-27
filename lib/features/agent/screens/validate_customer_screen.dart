@@ -6,6 +6,8 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/auth_service.dart';
 import 'create_service_screen.dart';
 import '../../../core/utils/user_message.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 /// =====================================================================
 /// VALIDATE CUSTOMER SCREEN
@@ -124,13 +126,7 @@ class _ValidateCustomerScreenState extends State<ValidateCustomerScreen> {
     final customerId = abssinController.text.trim();
 
     if (customerId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Enter the ABSSIN number or create a new ABSSIN.",
-          ),
-        ),
-      );
+      AppFeedback.info(context, "Enter the ABSSIN number or create a new ABSSIN.");
 
       return;
     }
@@ -285,7 +281,7 @@ class _ValidateCustomerScreenState extends State<ValidateCustomerScreen> {
               GestureDetector(
                 onTap: validating ? null : () => Navigator.pop(context),
                 child: const CircleAvatar(
-                  backgroundColor: Color(0xff1EA7D7),
+                  backgroundColor: AppColors.primary,
                   child: Icon(
                     Icons.arrow_back,
                     color: Colors.white,
@@ -350,7 +346,7 @@ class _ValidateCustomerScreenState extends State<ValidateCustomerScreen> {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: const BorderSide(
-                      color: Color(0xff1EA7D7),
+                      color: AppColors.primary,
                       width: 1.5,
                     ),
                   ),
@@ -443,9 +439,9 @@ class _ValidateCustomerScreenState extends State<ValidateCustomerScreen> {
                         child: OutlinedButton(
                           onPressed: validating ? null : _openCreateAbssin,
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xff1EA7D7),
+                            foregroundColor: AppColors.primary,
                             side: const BorderSide(
-                              color: Color(0xff1EA7D7),
+                              color: AppColors.primary,
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(25),
@@ -537,9 +533,7 @@ class _ValidateCustomerScreenState extends State<ValidateCustomerScreen> {
                   height: 58,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(
-                        0xff1EA7D7,
-                      ),
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -578,9 +572,7 @@ class _ValidateCustomerScreenState extends State<ValidateCustomerScreen> {
                   height: 58,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(
-                        0xff1EA7D7,
-                      ),
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -845,9 +837,10 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
           lga: companyLgaController.text.trim(),
           state: companyStateController.text.trim(),
           taxOffice: taxOfficeController.text.trim(),
-          cdnCategoryId: int.parse(
-            cdnCategoryIdController.text.trim(),
-          ),
+          cdnCategoryId: int.tryParse(
+                cdnCategoryIdController.text.trim(),
+              ) ??
+              0,
         );
       }
 
@@ -860,13 +853,7 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
       final abssin = result["ABSSIN"]?.toString();
 
       if (abssin == null || abssin.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "ABSSIN was not returned by the server.",
-            ),
-          ),
-        );
+        AppFeedback.error(context, "ABSSIN was not returned by the server.");
 
         return;
       }
@@ -885,11 +872,7 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
         submitting = false;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(userMessage(e)),
-        ),
-      );
+      AppFeedback.error(context, e);
     }
   }
 
@@ -1035,9 +1018,7 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
                 child: ElevatedButton(
                   onPressed: submitting ? null : _submit,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(
-                      0xff1EA7D7,
-                    ),
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(
@@ -1092,14 +1073,12 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: selected
-              ? const Color(0xff1EA7D7).withValues(alpha: 0.10)
+              ? AppColors.primary.withValues(alpha: 0.10)
               : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
-                ? const Color(
-                    0xff1EA7D7,
-                  )
+                ? AppColors.primary
                 : Theme.of(context).colorScheme.outline.withValues(
                       alpha: 0.15,
                     ),
@@ -1111,9 +1090,7 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
             Icon(
               icon,
               color: selected
-                  ? const Color(
-                      0xff1EA7D7,
-                    )
+                  ? AppColors.primary
                   : null,
               size: 30,
             ),
@@ -1124,9 +1101,7 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 color: selected
-                    ? const Color(
-                        0xff1EA7D7,
-                      )
+                    ? AppColors.primary
                     : null,
               ),
             ),
@@ -1353,15 +1328,23 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
         decoration: _decoration(label).copyWith(
           hintText: hint,
         ),
-        validator: required
-            ? (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return "$label is required";
-                }
-
-                return null;
-              }
-            : null,
+        validator: (value) {
+          final text = value?.trim() ?? "";
+          if (required && text.isEmpty) {
+            return "$label is required";
+          }
+          if (keyboard == TextInputType.number &&
+              text.isNotEmpty &&
+              int.tryParse(text) == null) {
+            return "$label must be a number";
+          }
+          if (keyboard == TextInputType.emailAddress &&
+              text.isNotEmpty &&
+              !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
+            return "Enter a valid e-mail address";
+          }
+          return null;
+        },
       ),
     );
   }
@@ -1388,7 +1371,7 @@ class _CreateAbssinScreenState extends State<CreateAbssinScreen> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(
-          color: Color(0xff1EA7D7),
+          color: AppColors.primary,
           width: 1.5,
         ),
       ),

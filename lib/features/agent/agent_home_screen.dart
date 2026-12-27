@@ -18,7 +18,9 @@ import '../agent/widgets/agent_header.dart';
 import '../auth/login_screen.dart';
 
 import '../../core/services/sync_service.dart';
+import '../../core/utils/user_message.dart';
 import '../agent/screens/validate_customer_screen.dart';
+import '../../core/widgets/app_feedback.dart';
 
 class AgentHomeScreen extends StatefulWidget {
   const AgentHomeScreen({super.key});
@@ -304,7 +306,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
       });
 
       _showErrorSnack(
-        "Failed to load dashboard",
+        "The dashboard could not be updated. Showing the data saved on this phone.",
       );
     }
   }
@@ -506,13 +508,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-        ),
-      ),
-    );
+    AppFeedback.error(context, message);
   }
 
   /// =====================================================
@@ -766,15 +762,24 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                           onRefresh: _refreshAll,
                           child: filteredHistory.isEmpty
                               ? ListView(
-                                  children: const [
-                                    SizedBox(
-                                      height: 180,
-                                    ),
-                                    Center(
-                                      child: Text(
-                                        "No businesses found.",
-                                      ),
-                                    ),
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  children: [
+                                    const SizedBox(height: 40),
+                                    selectedCategoryId != null
+                                        ? AppStateView.empty(
+                                            icon: Icons.filter_alt_off_outlined,
+                                            title: "No businesses in this category",
+                                            message: "Choose another category, or tap it again to see all businesses.",
+                                            actionLabel: "Show all",
+                                            onAction: () => _filterCategory(null),
+                                            compact: true,
+                                          )
+                                        : AppStateView.empty(
+                                            icon: Icons.storefront_outlined,
+                                            title: "No businesses yet",
+                                            message: "Businesses you register will appear here. Pull down to refresh.",
+                                            compact: true,
+                                          ),
                                   ],
                                 )
                               : ListView.builder(
@@ -903,7 +908,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
       if (await ConnectivityService.checkInternet()) {
         await SyncService.startFullSync();
       } else {
-        _showErrorSnack(
+        AppFeedback.info(
+          context,
           "You are offline. Showing the data saved on this phone.",
         );
       }
@@ -916,8 +922,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     if (_retryingSync) return;
 
     if (!await ConnectivityService.checkInternet()) {
-      _showErrorSnack(
-          "You are offline. Sync will start automatically when you reconnect.");
+      AppFeedback.info(context, "You are offline. Sync will start automatically when you reconnect.");
       return;
     }
 
@@ -939,9 +944,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
       final stillFailed = LocalStorageService.getPendingQueue()
           .where((e) => e["failed"] == true)
           .length;
-      _showErrorSnack(stillFailed == 0
-          ? "Sync complete"
-          : "$stillFailed item(s) still could not sync – tap a card to see why.");
+      stillFailed == 0 ? AppFeedback.success(context, "Sync complete") : _showErrorSnack("$stillFailed item(s) still could not sync – tap a card to see why.");
     }
   }
 
@@ -1269,15 +1272,11 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                         return;
                       }
 
-                      _showErrorSnack(
-                        "Service deleted",
-                      );
+                      AppFeedback.success(context, "Business deleted");
 
                       await _loadDashboard();
                     } catch (e) {
-                      _showErrorSnack(
-                        "Delete failed",
-                      );
+                      _showErrorSnack(userMessage(e, fallback: "The business could not be deleted. Please try again."));
                     }
                   }
                 },

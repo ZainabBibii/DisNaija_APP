@@ -11,6 +11,8 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 
 import 'create_service_step3.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 class CreateServiceStep2 extends StatefulWidget {
   final Map<String, dynamic> step1Data;
@@ -260,16 +262,7 @@ class _CreateServiceStep2State
   void showMessage(
     String message,
   ) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
-      SnackBar(
-        behavior:
-            SnackBarBehavior.floating,
-        content: Text(
-          message,
-        ),
-      ),
-    );
+    AppFeedback.info(context, message);
   }
 
   /// =====================================================
@@ -421,9 +414,7 @@ class _CreateServiceStep2State
                         child:
                             const CircleAvatar(
                           backgroundColor:
-                              Color(
-                            0xff1EA7D7,
-                          ),
+                              AppColors.primary,
                           child: Icon(
                             Icons.arrow_back,
                             color:
@@ -521,9 +512,7 @@ class _CreateServiceStep2State
                         style:
                             ElevatedButton.styleFrom(
                           backgroundColor:
-                              const Color(
-                            0xff1EA7D7,
-                          ),
+                              AppColors.primary,
                           foregroundColor:
                               Colors.white,
                           elevation: 0,
@@ -997,9 +986,7 @@ class _CreateServiceStep2State
         ),
         borderSide:
             const BorderSide(
-          color: Color(
-            0xff1EA7D7,
-          ),
+          color: AppColors.primary,
           width: 1.5,
         ),
       ),

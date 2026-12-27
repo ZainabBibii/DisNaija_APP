@@ -6,7 +6,8 @@ import '../../main.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
-import '../../core/utils/user_message.dart';
+import '../../core/widgets/app_feedback.dart';
+import '../../core/utils/validators.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -59,14 +60,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         tempLga = place.locality ?? place.subAdministrativeArea ?? "";
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Location detected")),
-      );
+      AppFeedback.success(context, "Location detected");
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Could not detect your location. Please try again.")),
-        );
+        AppFeedback.error(context, "Could not detect your location. Please try again.");
       }
     }
 
@@ -99,14 +96,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() => user = newProfile);
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Profile image updated")),
-      );
+      AppFeedback.success(context, "Profile image updated");
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userMessage(e))),
-      );
+      AppFeedback.error(context, e);
     }
 
     if (mounted) setState(() => isLoading = false);
@@ -150,14 +143,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 if (!mounted) return;
                 setState(() => user = newProfile);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text("Profile updated successfully")),
-                );
+                AppFeedback.success(context, "Profile updated successfully");
               } catch (e) {
                 if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(userMessage(e))),
-                );
+                AppFeedback.error(context, e);
               }
 
               if (mounted) setState(() => isLoading = false);
@@ -204,6 +193,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (token == null) return;
 
               if (!context.mounted) return;
+              final problem = oldController.text.isEmpty
+                  ? "Enter your current password"
+                  : Validators.password(newController.text);
+              if (problem != null) {
+                AppFeedback.error(context, problem);
+                return;
+              }
+              if (oldController.text == newController.text) {
+                AppFeedback.error(context, "The new password must be different from the current one");
+                return;
+              }
+
               Navigator.pop(context);
               if (!mounted) return;
               setState(() => isLoading = true);
@@ -216,15 +217,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
 
                 if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text("Password updated successfully")),
-                );
+                AppFeedback.success(context, "Password updated successfully");
               } catch (e) {
                 if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(userMessage(e))),
-                );
+                AppFeedback.error(context, e);
               }
 
               if (mounted) setState(() => isLoading = false);

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../core/utils/user_message.dart';
+import '../../../core/widgets/app_feedback.dart';
 
 class PaymentSuccessScreen extends StatefulWidget {
   final Map bookingData;
@@ -74,19 +75,11 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Ticket ready to share"),
-      ),
-    );
+    AppFeedback.success(context, "Ticket ready to share");
   } catch (e) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Failed to generate ticket"),
-      ),
-    );
+    AppFeedback.error(context, "The ticket could not be created. Please try again.");
   }
 }
 

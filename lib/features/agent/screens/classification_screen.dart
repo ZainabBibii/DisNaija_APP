@@ -12,6 +12,8 @@ import '../../../core/widgets/offline_banner.dart';
 
 import 'upload_images_screen.dart';
 import '../../../core/utils/user_message.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 class ClassificationScreen extends StatefulWidget {
   final int serviceId;
@@ -563,14 +565,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
   void _showError(
     String message,
   ) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          message,
-        ),
-      ),
-    );
+    AppFeedback.error(context, message);
   }
 
   /// =====================================================
@@ -615,11 +610,15 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
             OfflineBanner(
               isOffline: isOffline,
             ),
-            const Expanded(
-              child: Center(
-                child: Text(
-                  "No questions are available for this category yet.",
-                ),
+            Expanded(
+              child: AppStateView.empty(
+                icon: Icons.quiz_outlined,
+                title: "No rating questions yet",
+                message: isOffline
+                    ? "The questions for this category are not saved on this phone. Connect to the internet and tap Refresh on the dashboard."
+                    : "No questions have been set up for this category. Please contact your administrator.",
+                actionLabel: "Go back",
+                onAction: () => Navigator.pop(context),
               ),
             ),
           ],
@@ -679,9 +678,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                       width: 46,
                       height: 46,
                       decoration: BoxDecoration(
-                        color: const Color(
-                          0xff1EA7D7,
-                        ),
+                        color: AppColors.primary,
                         borderRadius: BorderRadius.circular(
                           14,
                         ),
@@ -718,9 +715,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                             value: progress,
                             minHeight: 8,
                             backgroundColor: colors.surfaceContainerHighest,
-                            color: const Color(
-                              0xff1EA7D7,
-                            ),
+                            color: AppColors.primary,
                           ),
                         ),
                       ],
@@ -760,9 +755,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                                 vertical: 8,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(
-                                  0xff1EA7D7,
-                                ).withValues(
+                                color: AppColors.primary.withValues(
                                   alpha: 0.12,
                                 ),
                                 borderRadius: BorderRadius.circular(
@@ -772,9 +765,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                               child: Text(
                                 question["section_title"]?.toString() ?? "",
                                 style: const TextStyle(
-                                  color: Color(
-                                    0xff1EA7D7,
-                                  ),
+                                  color: AppColors.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -867,9 +858,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                                   style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(
-                                      0xff1EA7D7,
-                                    ),
+                                    color: AppColors.primary,
                                   ),
                                 ),
                               ],
@@ -908,9 +897,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                               backgroundColor: isAnswered(
                                 question,
                               )
-                                  ? const Color(
-                                      0xff1EA7D7,
-                                    )
+                                  ? AppColors.primary
                                   : Colors.grey,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
@@ -1142,9 +1129,7 @@ if (type == "dropdown") {
       ),
       decoration: BoxDecoration(
         color: selected
-            ? const Color(
-                0xff1EA7D7,
-              )
+            ? AppColors.primary
             : colors.surface,
         borderRadius: BorderRadius.circular(
           18,
@@ -1152,9 +1137,7 @@ if (type == "dropdown") {
         border: Border.all(
           width: 1.4,
           color: selected
-              ? const Color(
-                  0xff1EA7D7,
-                )
+              ? AppColors.primary
               : colors.outline.withValues(
                   alpha: 0.2,
                 ),
@@ -1162,9 +1145,7 @@ if (type == "dropdown") {
         boxShadow: [
           if (selected)
             BoxShadow(
-              color: const Color(
-                0xff1EA7D7,
-              ).withValues(
+              color: AppColors.primary.withValues(
                 alpha: 0.22,
               ),
               blurRadius: 12,
@@ -1195,9 +1176,7 @@ if (type == "dropdown") {
                 ? const Icon(
                     Icons.check,
                     size: 14,
-                    color: Color(
-                      0xff1EA7D7,
-                    ),
+                    color: AppColors.primary,
                   )
                 : null,
           ),
@@ -1273,9 +1252,7 @@ if (type == "dropdown") {
                             width: 46,
                             height: 46,
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xff1EA7D7,
-                              ),
+                              color: AppColors.primary,
                               borderRadius: BorderRadius.circular(
                                 14,
                               ),
@@ -1348,9 +1325,7 @@ if (type == "dropdown") {
                         height: 58,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(
-                              0xff1EA7D7,
-                            ),
+                            backgroundColor: AppColors.primary,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(
@@ -1449,9 +1424,7 @@ if (type == "dropdown") {
                   ),
                   child: const Icon(
                     Icons.check,
-                    color: Color(
-                      0xff1EA7D7,
-                    ),
+                    color: AppColors.primary,
                     size: 42,
                   ),
                 ),
@@ -1488,9 +1461,7 @@ if (type == "dropdown") {
                   height: 54,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(
-                        0xff1EA7D7,
-                      ),
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(

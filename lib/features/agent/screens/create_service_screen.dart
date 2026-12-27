@@ -10,7 +10,8 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 import 'create_service_step2.dart';
-import '../../../core/utils/user_message.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 class CreateServiceStep1 extends StatefulWidget {
   const CreateServiceStep1({
@@ -338,11 +339,7 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
         loading = false;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(userMessage(e)),
-        ),
-      );
+      AppFeedback.error(context, e);
     }
   }
 
@@ -381,25 +378,13 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
         selectedCategoryId == null ||
         selectedState == null ||
         selectedLga == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Please fill all required fields",
-          ),
-        ),
-      );
+      AppFeedback.error(context, "Please fill all required fields");
 
       return false;
     }
 
     if (!emailController.text.trim().contains("@")) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Please enter a valid email",
-          ),
-        ),
-      );
+      AppFeedback.error(context, "Please enter a valid email address");
 
       return false;
     }
@@ -421,13 +406,7 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
     }
 
     if (isOffline) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Offline mode active. Data will sync automatically later.",
-          ),
-        ),
-      );
+      AppFeedback.info(context, "You are offline. The business will be saved on this phone and synced automatically.");
     }
 
     if (!mounted) return;
@@ -539,9 +518,7 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
                           );
                         },
                         child: const CircleAvatar(
-                          backgroundColor: Color(
-                            0xff1EA7D7,
-                          ),
+                          backgroundColor: AppColors.primary,
                           child: Icon(
                             Icons.arrow_back,
                             color: Colors.white,
@@ -652,9 +629,7 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
                       height: 58,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(
-                            0xff1EA7D7,
-                          ),
+                          backgroundColor: AppColors.primary,
                           foregroundColor: Colors.white,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
@@ -743,9 +718,7 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
               14,
             ),
             borderSide: const BorderSide(
-              color: Color(
-                0xff1EA7D7,
-              ),
+              color: AppColors.primary,
               width: 1.5,
             ),
           ),
@@ -835,9 +808,7 @@ class _CreateServiceStep1State extends State<CreateServiceStep1> {
           14,
         ),
         borderSide: const BorderSide(
-          color: Color(
-            0xff1EA7D7,
-          ),
+          color: AppColors.primary,
           width: 1.5,
         ),
       ),

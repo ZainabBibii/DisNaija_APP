@@ -4,6 +4,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import 'payment_webview.dart';
+import '../../../core/widgets/app_feedback.dart';
 
 /// Guest details, dates and rooms for one room type, then hands over to the
 /// payment gateway. The server prices the stay and checks availability; the
@@ -148,7 +149,7 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
   Future<void> _startPayment() async {
     final error = _validate();
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      AppFeedback.error(context, error);
       return;
     }
 
@@ -174,9 +175,7 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
       );
 
       if (response["status"] != true || response["data"] is! Map) {
-        messenger.showSnackBar(SnackBar(
-          content: Text(response["message"]?.toString() ?? "The payment could not be started."),
-        ));
+        AppFeedback.errorOn(messenger, response["message"]?.toString() ?? "The payment could not be started.");
         // Dates may have just sold out – refresh the count.
         await _checkAvailability();
         return;
@@ -186,7 +185,7 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
       final url = (data["checkout_url"] ?? data["url"])?.toString();
 
       if (url == null || url.isEmpty) {
-        messenger.showSnackBar(const SnackBar(content: Text("The payment page could not be opened.")));
+        AppFeedback.errorOn(messenger, "The payment page could not be opened.");
         return;
       }
 
@@ -211,9 +210,7 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text("Could not reach the server. Check your connection and try again."),
-      ));
+      AppFeedback.errorOn(messenger, "Could not reach the server. Check your connection and try again.");
     }
   }
 

@@ -690,6 +690,7 @@ class SyncService {
           code == "FORBIDDEN" ||
           (code == null &&
               (error.contains("service not found") ||
+                  error.contains("could not be found") ||
                   error.contains("foreign key") ||
                   error.contains("constraint fails")));
 

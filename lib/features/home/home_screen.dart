@@ -8,7 +8,7 @@ import '../../../core/services/auth_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/widgets/partner_logos_strip.dart';
 import 'widgets/home_header_logged_in.dart';
-import '../../core/utils/user_message.dart';
+import '../../core/widgets/app_feedback.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -644,23 +644,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
           if (snapshot.hasError) {
             return SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Text(
-                      userMessage(snapshot.error!),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: colors.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _loadServicesPage(_servicesPage),
-                      child: const Text("Try again"),
-                    ),
-                  ],
-                ),
+              child: AppStateView.error(
+                title: "Services could not be loaded",
+                error: snapshot.error,
+                onRetry: () => _loadServicesPage(_servicesPage),
+                compact: true,
               ),
             );
           }
@@ -673,19 +661,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
           if (items.isEmpty) {
             return SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: Text(
-                    _hasServiceFilters
-                        ? "No businesses match your search."
-                        : "No hospitality services available yet.",
-                    style: TextStyle(
-                      color: colors.onSurface.withValues(alpha: 0.6),
+              child: _hasServiceFilters
+                  ? AppStateView.empty(
+                      icon: Icons.search_off,
+                      title: "No matches",
+                      message: "No businesses match your search. Try other words or clear the filters.",
+                      compact: true,
+                    )
+                  : AppStateView.empty(
+                      icon: Icons.hotel_outlined,
+                      title: "No hospitality services yet",
+                      message: "Approved businesses in your state will appear here.",
+                      compact: true,
                     ),
-                  ),
-                ),
-              ),
             );
           }
 

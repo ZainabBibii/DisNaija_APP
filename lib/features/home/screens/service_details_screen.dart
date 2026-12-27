@@ -10,6 +10,7 @@ import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart';
 import 'booking_screen.dart';
+import '../../../core/widgets/app_feedback.dart';
 
 class ServiceDetailsScreen extends StatefulWidget {
   final int serviceId;
@@ -761,14 +762,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                               );
                             } else if (widget.agentPreview &&
                                 _agentView["is_public"] != true) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  behavior: SnackBarBehavior.floating,
-                                  content: Text(
-                                    "Guests can book once this business is approved.",
-                                  ),
-                                ),
-                              );
+                              AppFeedback.info(context, "Guests can book once this business is approved.");
                             } else {
                               // Open booking screen
                               Navigator.push(
@@ -822,20 +816,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
             ),
           ),
           Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.cloud_off, size: 56, color: Colors.grey),
-                    const SizedBox(height: 12),
-                    Text(message, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    ElevatedButton(onPressed: onRetry, child: const Text("Try again")),
-                  ],
-                ),
-              ),
+            child: AppStateView.error(
+              title: "Business not available",
+              error: message,
+              onRetry: onRetry,
             ),
           ),
         ],

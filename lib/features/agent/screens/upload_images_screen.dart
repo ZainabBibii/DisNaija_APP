@@ -11,6 +11,8 @@ import '../../../core/widgets/offline_banner.dart';
 
 import 'congratulations_screen.dart';
 import '../../../core/utils/user_message.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 class UploadImagesScreen extends StatefulWidget {
   final int serviceId;
@@ -215,15 +217,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
   void _showSuccess(
     String message,
   ) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-        ),
-        backgroundColor: Colors.green,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppFeedback.success(context, message);
   }
 
   /// =====================================================
@@ -233,15 +227,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
   void _showError(
     String message,
   ) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-        ),
-        backgroundColor: Colors.red,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppFeedback.error(context, message);
   }
 
   /// =====================================================
@@ -292,9 +278,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
                       width: 46,
                       height: 46,
                       decoration: BoxDecoration(
-                        color: const Color(
-                          0xff1EA7D7,
-                        ),
+                        color: AppColors.primary,
                         borderRadius: BorderRadius.circular(
                           14,
                         ),
@@ -372,9 +356,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
                           ),
                           border: Border.all(
                             width: 1.4,
-                            color: const Color(
-                              0xff1EA7D7,
-                            ).withValues(
+                            color: AppColors.primary.withValues(
                               alpha: 0.25,
                             ),
                           ),
@@ -386,18 +368,14 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
                               height: 72,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: const Color(
-                                  0xff1EA7D7,
-                                ).withValues(
+                                color: AppColors.primary.withValues(
                                   alpha: 0.12,
                                 ),
                               ),
                               child: const Icon(
                                 Icons.cloud_upload_rounded,
                                 size: 36,
-                                color: Color(
-                                  0xff1EA7D7,
-                                ),
+                                color: AppColors.primary,
                               ),
                             ),
                             const SizedBox(
@@ -481,9 +459,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(
-                              0xff1EA7D7,
-                            ).withValues(
+                            color: AppColors.primary.withValues(
                               alpha: 0.12,
                             ),
                             borderRadius: BorderRadius.circular(
@@ -495,9 +471,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: Color(
-                                0xff1EA7D7,
-                              ),
+                              color: AppColors.primary,
                             ),
                           ),
                         ),
@@ -613,9 +587,7 @@ class _UploadImagesScreenState extends State<UploadImagesScreen> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     elevation: 0,
-                    backgroundColor: const Color(
-                      0xff1EA7D7,
-                    ),
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(

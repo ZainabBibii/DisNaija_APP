@@ -9,6 +9,8 @@ import '../../../core/widgets/offline_banner.dart';
 import 'billing_summary_screen.dart';
 import 'classification_screen.dart';
 import 'upload_images_screen.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 /// Details of one registered business with its progress:
 /// 1. Business details  2. Rating questionnaire  3. Photos  4. Billing.
@@ -408,9 +410,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    AppFeedback.info(context, message);
   }
 
   // ------------------------------------------------------------------ UI
@@ -609,7 +609,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                     height: 54,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xff1EA7D7),
+                        backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
@@ -743,7 +743,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     bool last = false,
   }) {
     final colors = Theme.of(context).colorScheme;
-    final color = done ? Colors.green : (current ? const Color(0xff1EA7D7) : colors.outline);
+    final color = done ? Colors.green : (current ? AppColors.primary : colors.outline);
     return InkWell(
       onTap: onTap,
       child: Padding(

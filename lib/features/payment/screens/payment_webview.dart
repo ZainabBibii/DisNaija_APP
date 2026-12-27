@@ -3,6 +3,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/services/api_service.dart';
 import 'payment_success_screen.dart';
+import '../../../core/widgets/app_feedback.dart';
 
 /// Shows the gateway checkout page. When the gateway sends the guest back to
 /// dis-naija.com/success the server verifies the payment with the gateway
@@ -98,9 +99,7 @@ class _PaymentWebViewState extends State<PaymentWebView> {
   void _cancelled() {
     if (_handled) return;
     _handled = true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Payment cancelled. Your room was not booked.")),
-    );
+    AppFeedback.info(context, "Payment cancelled. Your room was not booked.");
     Navigator.pop(context);
   }
 
@@ -140,19 +139,12 @@ class _PaymentWebViewState extends State<PaymentWebView> {
 
       setState(() => _verifying = false);
       _handled = true;
-      messenger.showSnackBar(SnackBar(
-        content: Text(response["message"]?.toString() ?? "The payment was not completed."),
-      ));
+      AppFeedback.errorOn(messenger, response["message"]?.toString() ?? "The payment was not completed.");
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       setState(() => _verifying = false);
-      messenger.showSnackBar(SnackBar(
-        content: Text(
-          "Could not confirm the payment yet (reference ${widget.bookingReference}). Check your connection and tap \"Check payment\".",
-        ),
-        duration: const Duration(seconds: 6),
-      ));
+      AppFeedback.errorOn(messenger, "Could not confirm the payment yet (reference ${widget.bookingReference}). Check your connection and tap \"Check payment\".");
     }
   }
 

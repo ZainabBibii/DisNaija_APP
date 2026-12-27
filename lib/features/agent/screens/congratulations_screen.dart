@@ -6,7 +6,8 @@ import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/offline_banner.dart';
 
 import 'billing_summary_screen.dart';
-import '../../../core/utils/user_message.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 class CongratulationsScreen extends StatefulWidget {
   final dynamic serviceId;
@@ -109,16 +110,7 @@ class _CongratulationsScreenState
     } catch (e) {
 
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(
-        SnackBar(
-          content: Text(userMessage(e)),
-          backgroundColor: Colors.red,
-          behavior:
-              SnackBarBehavior.floating,
-        ),
-      );
+      AppFeedback.error(context, e);
     }
   }
 
@@ -187,9 +179,7 @@ class _CongratulationsScreenState
                             decoration:
                                 BoxDecoration(
                               color:
-                                  const Color(
-                                0xff1EA7D7,
-                              ),
+                                  AppColors.primary,
                               borderRadius:
                                   BorderRadius.circular(
                                 14,
@@ -223,9 +213,7 @@ class _CongratulationsScreenState
                         shape:
                             BoxShape.circle,
                         color:
-                            const Color(
-                          0xff1EA7D7,
-                        ).withValues(
+                            AppColors.primary.withValues(
                           alpha: 0.12,
                         ),
                       ),
@@ -236,9 +224,7 @@ class _CongratulationsScreenState
                               .check_rounded,
                           size: 52,
                           color:
-                              Color(
-                            0xff1EA7D7,
-                          ),
+                              AppColors.primary,
                         ),
                       ),
                     ),
@@ -463,9 +449,7 @@ class _CongratulationsScreenState
                             vertical: 18,
                           ),
                           backgroundColor:
-                              const Color(
-                            0xff1EA7D7,
-                          ),
+                              AppColors.primary,
                           foregroundColor:
                               Colors.white,
                           shape:

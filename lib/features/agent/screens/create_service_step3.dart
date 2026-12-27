@@ -10,6 +10,8 @@ import '../../../core/widgets/offline_banner.dart';
 
 import 'classification_screen.dart';
 import '../../../core/utils/user_message.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
 
 class CreateServiceStep3 extends StatefulWidget {
   final Map<String, dynamic> step1Data;
@@ -313,15 +315,7 @@ class _CreateServiceStep3State extends State<CreateServiceStep3> {
   void _showSuccess(
     String message,
   ) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-        ),
-        backgroundColor: Colors.green,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppFeedback.success(context, message);
   }
 
   /// =====================================================
@@ -331,15 +325,7 @@ class _CreateServiceStep3State extends State<CreateServiceStep3> {
   void _showError(
     String message,
   ) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-        ),
-        backgroundColor: Colors.red,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppFeedback.error(context, message);
   }
 
   /// =====================================================
@@ -396,9 +382,7 @@ class _CreateServiceStep3State extends State<CreateServiceStep3> {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xff1EA7D7,
-                              ),
+                              color: AppColors.primary,
                               borderRadius: BorderRadius.circular(
                                 14,
                               ),
@@ -535,9 +519,7 @@ class _CreateServiceStep3State extends State<CreateServiceStep3> {
                                     children: [
                                       const Icon(
                                         Icons.verified_user,
-                                        color: Color(
-                                          0xff1EA7D7,
-                                        ),
+                                        color: AppColors.primary,
                                       ),
                                       const SizedBox(
                                         width: 10,
@@ -590,9 +572,7 @@ class _CreateServiceStep3State extends State<CreateServiceStep3> {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           elevation: 0,
-                          backgroundColor: const Color(
-                            0xff1EA7D7,
-                          ),
+                          backgroundColor: AppColors.primary,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(
@@ -735,9 +715,7 @@ class _CreateServiceStep3State extends State<CreateServiceStep3> {
                   16,
                 ),
                 borderSide: const BorderSide(
-                  color: Color(
-                    0xff1EA7D7,
-                  ),
+                  color: AppColors.primary,
                   width: 1.5,
                 ),
               ),

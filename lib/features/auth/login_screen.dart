@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/api_service.dart';
 import '../../core/widgets/partner_logos_strip.dart';
 import 'signup_screen.dart';
-import '../../core/utils/user_message.dart';
+import '../../core/widgets/app_feedback.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -23,9 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final password = passwordController.text.trim();
 
     if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("All fields are required")),
-      );
+      AppFeedback.error(context, "Please enter your e-mail or username and password");
       return;
     }
 
@@ -56,9 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userMessage(e))),
-      );
+      AppFeedback.error(context, e);
     }
 
     if (mounted) {
