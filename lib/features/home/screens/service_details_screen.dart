@@ -14,7 +14,19 @@ import 'booking_screen.dart';
 class ServiceDetailsScreen extends StatefulWidget {
   final int serviceId;
 
-  const ServiceDetailsScreen({super.key, required this.serviceId});
+  /// Opened by the field agent who registered the business: shows it even
+  /// before approval, with its approval / payment status on top.
+  final bool agentPreview;
+
+  /// Opens the agent's progress / billing screen from the status banner.
+  final VoidCallback? onOpenProgress;
+
+  const ServiceDetailsScreen({
+    super.key,
+    required this.serviceId,
+    this.agentPreview = false,
+    this.onOpenProgress,
+  });
 
   @override
   State<ServiceDetailsScreen> createState() => _ServiceDetailsScreenState();
@@ -83,13 +95,107 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
   @override
   void initState() {
     super.initState();
-    _future = ApiService.fetchServiceDetails(widget.serviceId);
+    _future = ApiService.fetchServiceDetails(widget.serviceId, asAgent: widget.agentPreview);
     _tabController = TabController(length: 3, vsync: this);
-    _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId);
+    _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId, asAgent: widget.agentPreview);
 
     _tabController.addListener(() {
       setState(() {});
     });
+  }
+
+  Map<String, dynamic> _agentView = const {};
+
+  /// Status for the registering agent: waiting for approval, approved with
+  /// the registration fee still due (pay), approved, or rejected.
+  Widget _agentStatusBanner(Map<String, dynamic> view) {
+    _agentView = view;
+    final status = (view["status"] ?? "").toString().toLowerCase();
+    final paid = (view["payment_status"] ?? "").toString().toLowerCase() == "paid";
+    final fee = double.tryParse(view["registration_fee"]?.toString() ?? "") ?? 0;
+    final approved = status == "approved" || status == "onboarded";
+
+    late final Color color;
+    late final IconData icon;
+    late final String title;
+    late final String message;
+    String? action;
+
+    if (status == "rejected") {
+      color = Colors.red;
+      icon = Icons.cancel_outlined;
+      title = "Not approved";
+      message = "The State Administrator did not approve this business. Contact them for the reason.";
+    } else if (approved && !paid) {
+      color = Colors.orange;
+      icon = Icons.payments_outlined;
+      title = "Approved – registration fee due";
+      message = fee > 0
+          ? "Pay ₦${fee.toStringAsFixed(0)} to complete registration. The owner can also pay from their DisNaija dashboard."
+          : "Pay the registration fee to complete registration. The owner can also pay from their DisNaija dashboard.";
+      action = "Pay / view bill";
+    } else if (approved) {
+      color = Colors.green;
+      icon = Icons.verified;
+      title = status == "onboarded" ? "Approved and onboarded" : "Approved";
+      message = "This business is live. Guests can find and book it.";
+      action = "View bill";
+    } else if (view.isEmpty) {
+      color = Colors.grey;
+      icon = Icons.info_outline;
+      title = "Status not available";
+      message = "Pull down or reopen this page when you are online to see the approval status.";
+    } else {
+      color = Colors.blue;
+      icon = Icons.hourglass_top;
+      title = "Submitted – waiting for approval";
+      message = "Guests will see this business once the State Administrator approves it.";
+      action = "View bill";
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 15)),
+                const SizedBox(height: 4),
+                Text(message, style: const TextStyle(fontSize: 13)),
+                if (view["invoice_number"] != null) ...[
+                  const SizedBox(height: 4),
+                  Text("Reference: ${view["invoice_number"]}",
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                ],
+                if (action != null && widget.onOpenProgress != null) ...[
+                  const SizedBox(height: 10),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: color,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: widget.onOpenProgress,
+                    icon: const Icon(Icons.receipt_long, size: 18),
+                    label: Text(action),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -102,8 +208,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
             return _errorState(
               "This business could not be loaded. It may no longer be listed, or you may be offline.",
               () => setState(() {
-                _future = ApiService.fetchServiceDetails(widget.serviceId);
-                _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId);
+                _future = ApiService.fetchServiceDetails(widget.serviceId, asAgent: widget.agentPreview);
+                _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId, asAgent: widget.agentPreview);
               }),
             );
           }
@@ -132,6 +238,14 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
               SliverToBoxAdapter(
                 child: _buildTopSection(images),
               ),
+              if (widget.agentPreview)
+                SliverToBoxAdapter(
+                  child: _agentStatusBanner(
+                    data["agent_view"] is Map
+                        ? Map<String, dynamic>.from(data["agent_view"])
+                        : const {},
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: Container(
                   color: Theme.of(context).colorScheme.surface,
@@ -313,7 +427,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                               onPressed: () => setState(() {
                                                 _roomsFuture = ApiService
                                                     .fetchRoomCategories(
-                                                        widget.serviceId);
+                                                        widget.serviceId,
+                                                        asAgent: widget.agentPreview);
                                               }),
                                               child: const Text("Try again"),
                                             ),
@@ -641,6 +756,16 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
                                     images: images,
                                     latitude: lat,
                                     longitude: lng,
+                                  ),
+                                ),
+                              );
+                            } else if (widget.agentPreview &&
+                                _agentView["is_public"] != true) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  content: Text(
+                                    "Guests can book once this business is approved.",
                                   ),
                                 ),
                               );

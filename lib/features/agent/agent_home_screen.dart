@@ -12,6 +12,7 @@ import '../../core/services/local_storage_service.dart';
 import '../../core/widgets/offline_banner.dart';
 
 import '../agent/screens/service_detail_screen.dart';
+import '../home/screens/service_details_screen.dart';
 import '../agent/widgets/agent_header.dart';
 
 import '../auth/login_screen.dart';
@@ -565,137 +566,157 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       height: 20,
                     ),
 
-                    /// STATS
-                    Row(
-                      children: [
-                        _statCard(
-                          color: Colors.blue,
-                          value: _safeInt(
-                            dashboard!["total_hotels"],
-                          ).toString(),
-                          label: "Hotels",
-                        ),
-                        const SizedBox(
-                          width: 14,
-                        ),
-                        _statCard(
-                          color: Colors.green,
-                          value: _safeDouble(
-                            dashboard!["avg_rating"],
-                          ).toStringAsFixed(
-                            1,
-                          ),
-                          label: "Average Rating",
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(
-                      height: 24,
-                    ),
-
-                    const Text(
-                      "Categories",
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(
-                      height: 14,
-                    ),
-
-                    /// CATEGORY LIST
-                    SizedBox(
-                      height: 115,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: categories.length,
-                        itemBuilder: (
-                          context,
-                          index,
-                        ) {
-                          final cat = categories[index];
-
-                          final categoryId = _safeInt(
-                            cat["id"],
-                          );
-
-                          final isSelected = selectedCategoryId == categoryId;
-
-                          final color = _getCategoryColor(
-                            index,
-                          );
-
-                          return GestureDetector(
-                            onTap: () {
-                              if (isSelected) {
-                                _filterCategory(
-                                  null,
-                                );
-                              } else {
-                                _filterCategory(
-                                  categoryId,
-                                );
-                              }
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(
-                                milliseconds: 250,
-                              ),
-                              width: 110,
-                              margin: const EdgeInsets.only(
-                                right: 12,
-                              ),
-                              padding: const EdgeInsets.all(
-                                12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? color
-                                    : color.withValues(
-                                        alpha: 0.15,
+                    /// STATS + CATEGORIES – shrink while the list is scrolled
+                    /// so the business list gets more of the screen.
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeInOut,
+                      alignment: Alignment.topCenter,
+                      child: _headerCollapsed
+                          ? _compactHeader(categories)
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                /// STATS
+                                Row(
+                                  children: [
+                                    _statCard(
+                                      color: Colors.blue,
+                                      value: _safeInt(
+                                        dashboard!["total_hotels"],
+                                      ).toString(),
+                                      label: "Hotels",
+                                    ),
+                                    const SizedBox(
+                                      width: 14,
+                                    ),
+                                    _statCard(
+                                      color: Colors.green,
+                                      value: _safeDouble(
+                                        dashboard!["avg_rating"],
+                                      ).toStringAsFixed(
+                                        1,
                                       ),
-                                borderRadius: BorderRadius.circular(
-                                  18,
+                                      label: "Average Rating",
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    _getCategoryIcon(
+
+                                const SizedBox(
+                                  height: 24,
+                                ),
+
+                                const Text(
+                                  "Categories",
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+
+                                const SizedBox(
+                                  height: 14,
+                                ),
+
+                                /// CATEGORY LIST
+                                SizedBox(
+                                  height: 115,
+                                  child: ListView.builder(
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: categories.length,
+                                    itemBuilder: (
+                                      context,
                                       index,
-                                    ),
-                                    size: 30,
-                                    color: isSelected ? Colors.white : color,
+                                    ) {
+                                      final cat = categories[index];
+
+                                      final categoryId = _safeInt(
+                                        cat["id"],
+                                      );
+
+                                      final isSelected =
+                                          selectedCategoryId == categoryId;
+
+                                      final color = _getCategoryColor(
+                                        index,
+                                      );
+
+                                      return GestureDetector(
+                                        onTap: () {
+                                          if (isSelected) {
+                                            _filterCategory(
+                                              null,
+                                            );
+                                          } else {
+                                            _filterCategory(
+                                              categoryId,
+                                            );
+                                          }
+                                        },
+                                        child: AnimatedContainer(
+                                          duration: const Duration(
+                                            milliseconds: 250,
+                                          ),
+                                          width: 110,
+                                          margin: const EdgeInsets.only(
+                                            right: 12,
+                                          ),
+                                          padding: const EdgeInsets.all(
+                                            12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isSelected
+                                                ? color
+                                                : color.withValues(
+                                                    alpha: 0.15,
+                                                  ),
+                                            borderRadius: BorderRadius.circular(
+                                              18,
+                                            ),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                _getCategoryIcon(
+                                                  index,
+                                                ),
+                                                size: 30,
+                                                color: isSelected
+                                                    ? Colors.white
+                                                    : color,
+                                              ),
+                                              const SizedBox(
+                                                height: 10,
+                                              ),
+                                              Flexible(
+                                                child: Text(
+                                                  _safeString(
+                                                    cat["name"],
+                                                  ),
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isSelected
+                                                        ? Colors.white
+                                                        : color,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-                                  Flexible(
-                                    child: Text(
-                                      _safeString(
-                                        cat["name"],
-                                      ),
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color:
-                                            isSelected ? Colors.white : color,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
-                          );
-                        },
-                      ),
                     ),
 
                     const SizedBox(
@@ -739,35 +760,38 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                     ),
 
                     Expanded(
-                      child: RefreshIndicator(
-                        onRefresh: _refreshAll,
-                        child: filteredHistory.isEmpty
-                            ? ListView(
-                                children: const [
-                                  SizedBox(
-                                    height: 180,
-                                  ),
-                                  Center(
-                                    child: Text(
-                                      "No businesses found.",
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: _onHistoryScroll,
+                        child: RefreshIndicator(
+                          onRefresh: _refreshAll,
+                          child: filteredHistory.isEmpty
+                              ? ListView(
+                                  children: const [
+                                    SizedBox(
+                                      height: 180,
                                     ),
-                                  ),
-                                ],
-                              )
-                            : ListView.builder(
-                                physics: const BouncingScrollPhysics(),
-                                itemCount: filteredHistory.length,
-                                itemBuilder: (
-                                  context,
-                                  index,
-                                ) {
-                                  final item = filteredHistory[index];
+                                    Center(
+                                      child: Text(
+                                        "No businesses found.",
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : ListView.builder(
+                                  physics: const BouncingScrollPhysics(),
+                                  itemCount: filteredHistory.length,
+                                  itemBuilder: (
+                                    context,
+                                    index,
+                                  ) {
+                                    final item = filteredHistory[index];
 
-                                  return _historyCard(
-                                    item,
-                                  );
-                                },
-                              ),
+                                    return _historyCard(
+                                      item,
+                                    );
+                                  },
+                                ),
+                        ),
                       ),
                     ),
                   ],
@@ -803,6 +827,73 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
   bool _refreshing = false;
 
+  /// Stats and big category cards fold away while the list is scrolled.
+  bool _headerCollapsed = false;
+
+  bool _onHistoryScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    final collapse = n.metrics.pixels > 40;
+    final expand = n.metrics.pixels <= 0;
+    if (collapse && !_headerCollapsed) {
+      setState(() => _headerCollapsed = true);
+    } else if (expand && _headerCollapsed) {
+      setState(() => _headerCollapsed = false);
+    }
+    return false;
+  }
+
+  /// Folded header: a single line of stats and small category chips.
+  Widget _compactHeader(List<Map<String, dynamic>> categories) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: () => setState(() => _headerCollapsed = false),
+            child: Row(
+              children: [
+                Icon(Icons.apartment, size: 18, color: colors.primary),
+                const SizedBox(width: 6),
+                Text("${_safeInt(dashboard!["total_hotels"])} hotels",
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(width: 16),
+                const Icon(Icons.star, size: 18, color: Colors.amber),
+                const SizedBox(width: 4),
+                Text(_safeDouble(dashboard!["avg_rating"]).toStringAsFixed(1),
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                const Spacer(),
+                Icon(Icons.expand_more,
+                    color: colors.onSurface.withValues(alpha: 0.6)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (int i = 0; i < categories.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(_safeString(categories[i]["name"])),
+                      selected:
+                          selectedCategoryId == _safeInt(categories[i]["id"]),
+                      onSelected: (on) => _filterCategory(
+                          on ? _safeInt(categories[i]["id"]) : null),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Refresh button / pull down: send anything waiting to sync, download the
   /// latest data (and the questions + fees needed offline), then redraw.
   Future<void> _refreshAll() async {
@@ -825,7 +916,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     if (_retryingSync) return;
 
     if (!await ConnectivityService.checkInternet()) {
-      _showErrorSnack("You are offline. Sync will start automatically when you reconnect.");
+      _showErrorSnack(
+          "You are offline. Sync will start automatically when you reconnect.");
       return;
     }
 
@@ -841,10 +933,15 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
     if (!mounted) return;
     if (SyncService.authExpired) {
-      _showErrorSnack("Your session has expired. Log in again to finish syncing.");
+      _showErrorSnack(
+          "Your session has expired. Log in again to finish syncing.");
     } else {
-      final stillFailed = LocalStorageService.getPendingQueue().where((e) => e["failed"] == true).length;
-      _showErrorSnack(stillFailed == 0 ? "Sync complete" : "$stillFailed item(s) still could not sync – tap a card to see why.");
+      final stillFailed = LocalStorageService.getPendingQueue()
+          .where((e) => e["failed"] == true)
+          .length;
+      _showErrorSnack(stillFailed == 0
+          ? "Sync complete"
+          : "$stillFailed item(s) still could not sync – tap a card to see why.");
     }
   }
 
@@ -889,7 +986,10 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
             TextButton(
               onPressed: _retryingSync ? null : _retrySync,
               child: _retryingSync
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
                   : const Text("Retry"),
             ),
         ],
@@ -904,10 +1004,13 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text("Sync failed"),
         content: Text(
-          error.isEmpty ? "This service could not be sent to the server yet." : error,
+          error.isEmpty
+              ? "This service could not be sent to the server yet."
+              : error,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Close")),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text("Close")),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -983,10 +1086,32 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
           return;
         }
 
+        // Submitted / approved businesses open their public page (with the
+        // approval and payment status); unfinished ones open their progress.
+        final showPublicPage = item["offline"] != true &&
+            const {
+              "submitted",
+              "approved",
+              "onboarded",
+              "rejected",
+              "suspended"
+            }.contains(status);
+
         await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ServiceDetailScreen(item: item),
+            builder: (ctx) => showPublicPage
+                ? ServiceDetailsScreen(
+                    serviceId: serviceId,
+                    agentPreview: true,
+                    onOpenProgress: () => Navigator.push(
+                      ctx,
+                      MaterialPageRoute(
+                        builder: (_) => ServiceDetailScreen(item: item),
+                      ),
+                    ),
+                  )
+                : ServiceDetailScreen(item: item),
           ),
         );
 

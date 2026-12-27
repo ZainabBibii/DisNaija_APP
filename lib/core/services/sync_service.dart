@@ -1106,6 +1106,21 @@ class SyncService {
       );
 
       /// ============================================
+      /// DELETE FROM SERVER FIRST (business + owner account)
+      /// If the server refuses (approved / paid, offline …) nothing is
+      /// removed locally and the reason is shown.
+      /// ============================================
+
+      if (mappedId != null) {
+        if (!await ConnectivityService.checkInternet()) {
+          throw Exception(
+            "You are offline. Connect to the internet to delete this business.",
+          );
+        }
+        await ApiService.deleteService(mappedId);
+      }
+
+      /// ============================================
       /// REMOVE QUEUE ITEMS
       /// ============================================
 
@@ -1212,20 +1227,6 @@ class SyncService {
         mappings,
       );
 
-      /// ============================================
-      /// DELETE FROM SERVER
-      /// ============================================
-
-      if (mappedId != null) {
-        try {
-          await ApiService.deleteService(
-            mappedId,
-          );
-        } catch (e) {
-          // Approved/paid services cannot be deleted by agents – the
-          // server refuses; the local copy is still cleaned up.
-        }
-      }
     } catch (e) {
       rethrow;
     }

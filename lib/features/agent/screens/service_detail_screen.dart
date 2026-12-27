@@ -83,6 +83,51 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
 
   bool syncing = false;
 
+  bool deleting = false;
+
+  /// Pending and waiting-to-sync businesses can be deleted (not once submitted).
+  bool get canDelete =>
+      const {"pending", "sync_failed", "draft", ""}.contains(status) &&
+      !_doneStatuses.contains(status);
+
+  Future<void> _confirmDelete() async {
+    final name = orNotAvailable(field("business_name"));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.delete_forever, color: Colors.red, size: 36),
+        title: const Text("Delete this business?"),
+        content: Text(
+          "\"$name\" will be deleted with its answers and photos"
+          "${isOfflineService ? " saved on this phone" : ""}, "
+          "and the business owner account created for it will be deleted too.\n\n"
+          "This cannot be undone.",
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("Cancel")),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text("Delete"),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() => deleting = true);
+    try {
+      await SyncService.deleteServiceCompletely(widget.item["id"]);
+      if (!mounted) return;
+      _snack("Business deleted.");
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => deleting = false);
+      _snack(userMessage(e, fallback: "The business could not be deleted. Please try again."));
+    }
+  }
+
   /// The queued "register this business" item, while it has not synced.
   Map<String, dynamic>? get _createItem {
     for (final e in _queue) {
@@ -414,6 +459,12 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
         title: const Text("Business details"),
         actions: [
           IconButton(tooltip: "Refresh", icon: const Icon(Icons.refresh), onPressed: _load),
+          if (canDelete)
+            IconButton(
+              tooltip: "Delete business",
+              icon: const Icon(Icons.delete_outline, color: Colors.red),
+              onPressed: deleting ? null : _confirmDelete,
+            ),
         ],
       ),
       body: Column(
@@ -567,6 +618,24 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                       label: Text(_continueLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
+                  if (canDelete) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.red,
+                          side: const BorderSide(color: Colors.red),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        onPressed: deleting ? null : _confirmDelete,
+                        icon: deleting
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.delete_outline),
+                        label: Text(deleting ? "Deleting…" : "Delete business"),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

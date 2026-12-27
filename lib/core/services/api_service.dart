@@ -546,8 +546,9 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> fetchServiceDetails(
-    int id,
-  ) async {
+    int id, {
+    bool asAgent = false,
+  }) async {
     try {
       final online = await ConnectivityService.checkInternet();
 
@@ -597,8 +598,16 @@ class ApiService {
         "$baseUrl/service-details.php?id=$id",
       );
 
+      // The registering agent may preview a business before approval.
+      final agentToken = asAgent ? await AuthService.getToken() : null;
+
       final response = await _retryRequest(
-        () => http.get(freshUri(uri)),
+        () => http.get(
+          freshUri(uri),
+          headers: {
+            if (agentToken != null) "X-Agent-Token": agentToken,
+          },
+        ),
       );
 
       final data = safeJsonDecode(
@@ -892,6 +901,7 @@ class ApiService {
     int serviceId, {
     String? checkIn,
     String? checkOut,
+    bool asAgent = false,
   }) async {
     try {
       final online = await ConnectivityService.checkInternet();
@@ -920,6 +930,8 @@ class ApiService {
       /// ONLINE REQUEST
       /// =============================================
 
+      final agentToken = asAgent ? await AuthService.getToken() : null;
+
       final response = await _retryRequest(
         () => http.post(
           Uri.parse(
@@ -930,6 +942,7 @@ class ApiService {
           },
           body: jsonEncode({
             "service_id": serviceId,
+            if (agentToken != null) "agent_token": agentToken,
             if (checkIn != null) "check_in": checkIn,
             if (checkOut != null) "check_out": checkOut,
           }),
