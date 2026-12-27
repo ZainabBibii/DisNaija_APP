@@ -700,12 +700,34 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
                     _syncStatusBanner(),
 
-                    const Text(
-                      "Data History",
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            "Data History",
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        _refreshing
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                  ),
+                                ),
+                              )
+                            : TextButton.icon(
+                                onPressed: _refreshAll,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text("Refresh"),
+                              ),
+                      ],
                     ),
 
                     const SizedBox(
@@ -714,7 +736,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
                     Expanded(
                       child: RefreshIndicator(
-                        onRefresh: _loadDashboard,
+                        onRefresh: _refreshAll,
                         child: filteredHistory.isEmpty
                             ? ListView(
                                 children: const [
@@ -775,6 +797,26 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
   bool _retryingSync = false;
 
+  bool _refreshing = false;
+
+  /// Refresh button / pull down: send anything waiting to sync, download the
+  /// latest data (and the questions + fees needed offline), then redraw.
+  Future<void> _refreshAll() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      if (await ConnectivityService.checkInternet()) {
+        await SyncService.startFullSync();
+      } else {
+        _showErrorSnack(
+          "You are offline. Showing the data saved on this phone.",
+        );
+      }
+    } catch (_) {}
+    await _loadDashboard();
+    if (mounted) setState(() => _refreshing = false);
+  }
+
   Future<void> _retrySync() async {
     if (_retryingSync) return;
 
@@ -822,7 +864,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
     final message = authExpired
         ? "Your session has expired. Log in again to sync ${queue.length} saved item(s). Nothing has been lost."
-        : "$failed item(s) failed to sync.";
+        : "$failed item(s) could not be synced. Open the item menu (⋮) to see why, then retry or delete it.";
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),

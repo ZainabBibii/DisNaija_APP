@@ -175,6 +175,8 @@ class SyncService {
 
       await ApiService.fetchRateChart();
 
+      await refreshQuestionnaireTemplates();
+
       await LocalStorageService.updateLastSyncTime();
     } finally {
       _isSyncing = false;
@@ -401,6 +403,8 @@ class SyncService {
         return;
       }
 
+      await _releaseOldFailures();
+
       final queue = LocalStorageService.getPendingQueue();
 
       if (queue.isEmpty) {
@@ -486,6 +490,27 @@ class SyncService {
     } catch (e) {}
   }
 
+  /// Older app versions marked items "failed" after 3 temporary errors (for
+  /// example while the server was redirecting API calls) and never retried
+  /// them. Give those items one fresh start; real rejections come back as
+  /// failed with the server's reason.
+  static Future<void> _releaseOldFailures() async {
+    const flag = "queue_failed_released_v2";
+    if (LocalStorageService.get(flag) == true) return;
+
+    for (final raw in LocalStorageService.getPendingQueue()) {
+      if (raw["failed"] == true) {
+        await LocalStorageService.updateQueueItem({
+          ...Map<String, dynamic>.from(raw),
+          "failed": false,
+          "processing": false,
+          "retry_count": 0,
+        });
+      }
+    }
+    await LocalStorageService.save(flag, true);
+  }
+
   /// =====================================================
   /// PROCESS QUEUE ITEM
   /// =====================================================
@@ -503,16 +528,27 @@ class SyncService {
         return;
       }
 
-      /// MAX RETRIES
+      /// REJECTED BY THE SERVER – waits for the agent (fix, retry or delete)
+      if (item.failed) {
+        return;
+      }
+
+      /// QUICK RETRIES USED UP – keep trying, but at most every 10 minutes
       if (item.retryCount >= item.maxRetries) {
         /// ONLY CHILD ITEMS CAN WAIT FOR MAPPING
         final canWaitForMapping = item.type == "save_answer" ||
             item.type == "submit_questionnaire" ||
             item.type == "upload_images";
 
-        if (!canWaitForMapping) {
+        if (!canWaitForMapping && !item.coolDownPassed) {
           return;
         }
+      }
+
+      if (item.retryCount >= item.maxRetries &&
+          (item.type == "save_answer" ||
+              item.type == "submit_questionnaire" ||
+              item.type == "upload_images")) {
 
         final localServiceId = item.payload["service_id"]?.toString();
 
@@ -691,6 +727,8 @@ class SyncService {
         return;
       }
 
+      /// TEMPORARY PROBLEM (network, server busy …) – stays pending and is
+      /// retried automatically; the reason is kept so the agent can see it.
       final failedItem = OfflineQueueModel(
         id: item.id,
         type: item.type,
@@ -698,7 +736,7 @@ class SyncService {
         synced: false,
         retryCount: item.retryCount + 1,
         maxRetries: item.maxRetries,
-        failed: true,
+        failed: false,
         processing: false,
         createdAt: item.createdAt,
         errorMessage: reason,
@@ -1438,6 +1476,21 @@ class SyncService {
   /// =====================================================
   /// REFRESH SERVICES
   /// =====================================================
+
+  /// Saves the rating questions and form fields of every category on the
+  /// phone, so an agent can register and rate a business with no internet.
+  static Future<void> refreshQuestionnaireTemplates() async {
+    for (final raw in LocalStorageService.getCategories()) {
+      final id = int.tryParse((raw is Map ? raw["id"] : null)?.toString() ?? "");
+      if (id == null) continue;
+      try {
+        await ApiService.fetchQuestionnaireTemplate(id);
+      } catch (_) {}
+      try {
+        await ApiService.fetchDynamicFields(id);
+      } catch (_) {}
+    }
+  }
 
   static Future<void> refreshServices() async {
     try {

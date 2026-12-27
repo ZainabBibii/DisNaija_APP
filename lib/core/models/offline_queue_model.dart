@@ -15,6 +15,9 @@ class OfflineQueueModel {
 
   final bool synced;
 
+  /// True only when the server rejected the item for good (e.g. duplicate
+  /// business). Temporary problems (no network, server down) are retried
+  /// automatically and never set this.
   final bool failed;
 
   final bool processing;
@@ -192,6 +195,13 @@ class OfflineQueueModel {
 
   bool get canRetry {
     return retryCount < maxRetries;
+  }
+
+  /// After the quick retries are used up, try again at most every 10 minutes
+  /// so a long outage never leaves an item stuck.
+  bool get coolDownPassed {
+    final last = DateTime.tryParse(lastAttemptAt ?? '');
+    return last == null || DateTime.now().difference(last) >= const Duration(minutes: 10);
   }
 
   /// =====================================================

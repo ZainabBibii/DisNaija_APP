@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/api_service.dart';
 import '../../../core/services/connectivity_service.dart';
+import '../../../core/services/local_storage_service.dart';
 
 import '../../../core/widgets/offline_banner.dart';
 
@@ -189,6 +190,34 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       }
 
       /// =============================================
+      /// ANSWERS SAVED ON THE PHONE BUT NOT YET SYNCED
+      /// (newer than what the server returned)
+      /// =============================================
+
+      final ids = {
+        widget.serviceId.toString(),
+        (widget.offlineServiceId ?? widget.serviceId).toString(),
+      };
+      for (final raw in LocalStorageService.getOfflineAnswers()) {
+        if (raw is! Map || !ids.contains(raw["service_id"]?.toString())) {
+          continue;
+        }
+        final answer = Map<String, dynamic>.from(raw);
+        for (final q in allQuestions) {
+          if (q["id"].toString() != answer["question_id"].toString()) continue;
+          final saved = <String, dynamic>{};
+          for (final k in const [
+            "selected_option_id",
+            "selected_option_ids",
+            "answer_text",
+          ]) {
+            if (answer.containsKey(k)) saved[k] = answer[k];
+          }
+          if (saved.isNotEmpty) q["saved_answer"] = saved;
+        }
+      }
+
+      /// =============================================
       /// FIRST TIME SECTION
       /// =============================================
 
@@ -352,6 +381,21 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       if (!mounted) return;
 
       if (result["status"] == true) {
+        // Rating worked out on the phone, so billing can be shown offline.
+        final localRating = ApiService.calculateLocalRating(
+          allQuestions,
+        );
+        final serverRating = double.tryParse(result["rating"]?.toString() ?? "");
+        final rating = serverRating ?? localRating;
+        if (rating != null) {
+          await ApiService.saveLocalRating(widget.serviceId, rating);
+          if (widget.offlineServiceId != null) {
+            await ApiService.saveLocalRating(widget.offlineServiceId, rating);
+          }
+        }
+
+        if (!mounted) return;
+
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -837,20 +881,28 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                     option["id"] as int,
                   );
                 }
-                await ApiService.saveAnswer({
-                  "service_id": widget.offlineServiceId ?? widget.serviceId,
-                  "question_id": question["id"],
-                  "selected_option_ids": updated,
-                });
 
-                if (!mounted) return;
-
+                // Show the tick straight away and keep it on the phone first,
+                // so nothing is lost if the network is slow or drops.
+                final saved = {"selected_option_ids": updated};
                 setState(() {
-                  question["saved_answer"] = {
-                    "selected_option_ids": updated,
-                  };
+                  question["saved_answer"] = saved;
                 });
                 await saveQuestionnaireDraft();
+
+                try {
+                  await ApiService.saveAnswer({
+                    "service_id": widget.offlineServiceId ?? widget.serviceId,
+                    "question_id": question["id"],
+                    "selected_option_ids": updated,
+                    "score": ApiService.scoreForAnswer(
+                      Map<String, dynamic>.from(question),
+                      saved,
+                    ),
+                  });
+                } catch (e) {
+                  if (mounted) _showError(userMessage(e));
+                }
               },
               child: optionUI(
                 text: option["option_text"].toString(),

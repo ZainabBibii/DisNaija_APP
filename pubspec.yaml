@@ -26,6 +26,8 @@ dependencies:
   geocoding: ^2.1.0
   webview_flutter: ^4.4.2
   share_plus: ^7.2.1
+  open_filex: ^4.5.0
+  image: ^4.1.7
 
   # API
   http: ^1.2.1

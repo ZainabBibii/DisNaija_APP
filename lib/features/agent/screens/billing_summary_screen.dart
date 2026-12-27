@@ -8,7 +8,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import 'package:image/image.dart' as img;
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:pdf/widgets.dart' as pw;
 
@@ -48,6 +51,12 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
   bool isExportingImage = false;
 
   bool isOffline = !ConnectivityService.isOnline;
+
+  /// Error shown when billing could not be loaded.
+  String? loadError;
+
+  /// Last exported file, so it can be opened or shared again.
+  File? lastExportedFile;
 
   /// =====================================================
   /// CONNECTIVITY
@@ -125,6 +134,13 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
   /// =====================================================
 
   Future<void> loadBilling() async {
+    if (mounted && billingData == null) {
+      setState(() {
+        isLoading = true;
+        loadError = null;
+      });
+    }
+
     try {
       final response = await ApiService.getBillingSummary(
         widget.serviceId,
@@ -134,7 +150,7 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
 
       setState(() {
         billingData = response;
-
+        loadError = null;
         isLoading = false;
       });
     } catch (e) {
@@ -142,10 +158,130 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
 
       setState(() {
         isLoading = false;
+        loadError = userMessage(
+          e,
+          fallback: "Billing could not be loaded right now. Please try again.",
+        );
       });
 
-      _showError(userMessage(e));
+      if (billingData != null) _showError(loadError!);
     }
+  }
+
+  /// =====================================================
+  /// SAVE FILE (Downloads when possible, otherwise app folder)
+  /// =====================================================
+
+  Future<File> _saveExport(String fileName, List<int> bytes) async {
+    final candidates = <Directory>[
+      if (Platform.isAndroid) Directory("/storage/emulated/0/Download"),
+      if (!Platform.isAndroid) ...[
+        if (await getDownloadsDirectory() case final Directory d) d,
+      ],
+      await getApplicationDocumentsDirectory(),
+    ];
+
+    Object? lastError;
+    for (final dir in candidates) {
+      try {
+        if (!await dir.exists()) await dir.create(recursive: true);
+        final file = File("${dir.path}/$fileName");
+        await file.writeAsBytes(bytes, flush: true);
+        return file;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw Exception(lastError ?? "Could not save the file");
+  }
+
+  String get _exportBaseName {
+    final ref = (billingData?["reference_id"] ?? widget.serviceId)
+        .toString()
+        .replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_');
+    return "billing_summary_$ref";
+  }
+
+  Future<void> _openFile(File file) async {
+    final result = await OpenFilex.open(file.path);
+    if (result.type != ResultType.done && mounted) {
+      _showError(
+        "No app on this phone can open this file. Use Share instead.",
+      );
+    }
+  }
+
+  Future<void> _shareFile(File file) async {
+    await Share.shareXFiles(
+      [XFile(file.path)],
+      subject: "Billing Summary",
+      text: "Billing summary for ${billingData?["hotel_name"] ?? "your business"}",
+    );
+  }
+
+  /// After saving: show where the file is, with Open and Share buttons.
+  void _showExported(File file, String kind) {
+    setState(() => lastExportedFile = file);
+
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.green),
+                  const SizedBox(width: 10),
+                  Text(
+                    "$kind saved",
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                file.path,
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _openFile(file);
+                      },
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text("Open"),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _shareFile(file);
+                      },
+                      icon: const Icon(Icons.share),
+                      label: const Text("Share"),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// =====================================================
@@ -199,8 +335,8 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
                   _pdfRow(
                     "Amount Due",
                     billingData!["amount"] != null
-                        ? "₦${billingData!["amount"]}"
-                        : "₦0",
+                        ? "NGN ${billingData!["amount"]}"
+                        : "NGN 0",
                   ),
                   _pdfRow(
                     "Issue Date",
@@ -226,23 +362,14 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
         ),
       );
 
-      final directory = await getApplicationDocumentsDirectory();
-
-      final file = File(
-        "${directory.path}/billing_summary_${widget.serviceId}.pdf",
-      );
-
-      final bytes = await pdf.save();
-
-      await file.writeAsBytes(
-        bytes,
+      final file = await _saveExport(
+        "$_exportBaseName.pdf",
+        await pdf.save(),
       );
 
       if (!mounted) return;
 
-      _showSuccess(
-        "PDF exported successfully\n${file.path}",
-      );
+      _showExported(file, "PDF");
     } catch (e) {
       if (!mounted) return;
 
@@ -293,23 +420,24 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
 
       final Uint8List pngBytes = byteData.buffer.asUint8List();
 
-      final directory = Directory(
-        "/storage/emulated/0/Download",
-      );
+      // Real JPEG on a white background (the card has transparent corners).
+      final decoded = img.decodePng(pngBytes);
+      if (decoded == null) {
+        throw Exception("Unable to generate image");
+      }
+      final canvas = img.Image(width: decoded.width, height: decoded.height);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+      img.compositeImage(canvas, decoded);
+      final jpgBytes = img.encodeJpg(canvas, quality: 92);
 
-      final file = File(
-        "${directory.path}/billing_summary_${widget.serviceId}.png",
-      );
-
-      await file.writeAsBytes(
-        pngBytes,
+      final file = await _saveExport(
+        "$_exportBaseName.jpg",
+        jpgBytes,
       );
 
       if (!mounted) return;
 
-      _showSuccess(
-        "Image exported successfully\n${file.path}",
-      );
+      _showExported(file, "Image");
     } catch (e) {
       if (!mounted) return;
 
@@ -323,24 +451,6 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
         isExportingImage = false;
       });
     }
-  }
-
-  /// =====================================================
-  /// SUCCESS MESSAGE
-  /// =====================================================
-
-  void _showSuccess(
-    String message,
-  ) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-        ),
-        backgroundColor: Colors.green,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 
   /// =====================================================
@@ -405,7 +515,7 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
                 ),
                 const SizedBox(height: 20),
                 const Text(
-                  "Billing Failed",
+                  "Billing not available yet",
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
@@ -413,12 +523,28 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  "Offline billing data could not be generated.\n\nCheck console logs for exact error.",
+                  loadError ??
+                      "Billing could not be loaded right now. Please try again.",
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 15,
                     color: Colors.grey.shade700,
                   ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: loadBilling,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text("Try again"),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                    context,
+                    "/agentHome",
+                    (route) => false,
+                  ),
+                  child: const Text("Back to dashboard"),
                 ),
               ],
             ),
@@ -436,6 +562,13 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
         title: const Text(
           "Billing Summary",
         ),
+        actions: [
+          IconButton(
+            tooltip: "Refresh",
+            icon: const Icon(Icons.refresh),
+            onPressed: loadBilling,
+          ),
+        ],
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back,
@@ -464,7 +597,10 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
           /// =================================================
 
           Expanded(
-            child: SingleChildScrollView(
+            child: RefreshIndicator(
+              onRefresh: loadBilling,
+              child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(
                 20,
               ),
@@ -757,12 +893,44 @@ class _BillingSummaryScreenState extends State<BillingSummaryScreen> {
                       ),
                     ),
 
+                    /// =========================================
+                    /// OPEN / SHARE LAST EXPORT
+                    /// =========================================
+
+                    if (lastExportedFile != null) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _openFile(lastExportedFile!),
+                              icon: const Icon(Icons.open_in_new),
+                              label: Text(
+                                lastExportedFile!.path.endsWith(".pdf")
+                                    ? "Open PDF"
+                                    : "Open Image",
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _shareFile(lastExportedFile!),
+                              icon: const Icon(Icons.share),
+                              label: const Text("Share"),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+
                     const SizedBox(
                       height: 24,
                     ),
                   ],
                 ),
               ),
+            ),
             ),
           ),
         ],

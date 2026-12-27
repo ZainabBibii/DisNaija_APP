@@ -1111,28 +1111,94 @@ class ApiService {
 
     final token = await AuthService.getToken();
 
-    final response = await _retryRequest(
-      () => http.post(
-        Uri.parse(
-          "${agentBaseUrl}save_answer.php",
+    try {
+      final response = await _retryRequest(
+        () => http.post(
+          Uri.parse(
+            "${agentBaseUrl}save_answer.php",
+          ),
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: jsonEncode({
+            "token": token,
+            ...payload,
+          }),
         ),
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: jsonEncode({
-          "token": token,
-          ...payload,
-        }),
-      ),
-    );
-
-    final data = safeJsonDecode(response.body);
-
-    if (data["status"] != true) {
-      throw Exception(
-        data["message"] ?? "Failed to save answer",
       );
+
+      final data = safeJsonDecode(response.body);
+
+      if (data["status"] != true) {
+        throw Exception(
+          data["message"] ?? "Failed to save answer",
+        );
+      }
+    } catch (e) {
+      // A dropped connection must never lose an answer: keep it on the
+      // phone and send it with the next sync. Expired logins still surface.
+      if (skipOfflineQueue ||
+          (e is ApiHttpException && e.errorCode == "AUTH_EXPIRED")) {
+        rethrow;
+      }
+      await SyncService.queueAnswer(payload);
     }
+  }
+
+  /// =====================================================
+  /// OFFLINE RATING (worked out on the phone from the answers)
+  /// =====================================================
+
+  static String _localRatingKey(dynamic serviceId) =>
+      "local_rating_${serviceId.toString()}";
+
+  /// Same rule as the server: choice answers score their option, multi-choice
+  /// answers add up their ticked options (max 5), text answers score 0, and the
+  /// rating is the average rounded to one decimal place.
+  static double? calculateLocalRating(List<Map<String, dynamic>> questions) {
+    final scores = <double>[];
+    for (final q in questions) {
+      final saved = q["saved_answer"];
+      if (saved is! Map) continue;
+      scores.add(scoreForAnswer(q, Map<String, dynamic>.from(saved)));
+    }
+    if (scores.isEmpty) return null;
+    final avg = scores.reduce((a, b) => a + b) / scores.length;
+    return (avg * 10).round() / 10;
+  }
+
+  static double scoreForAnswer(
+    Map<String, dynamic> question,
+    Map<String, dynamic> saved,
+  ) {
+    final options = (question["options"] as List?) ?? const [];
+    double optionScore(dynamic id) {
+      for (final o in options) {
+        if (o is Map && o["id"].toString() == id.toString()) {
+          return double.tryParse(o["score"]?.toString() ?? "") ?? 0;
+        }
+      }
+      return 0;
+    }
+
+    final ids = saved["selected_option_ids"];
+    if (ids is List) {
+      final total = ids.fold<double>(0, (sum, id) => sum + optionScore(id));
+      return total > 5 ? 5 : total;
+    }
+    if (saved["selected_option_id"] != null) {
+      return optionScore(saved["selected_option_id"]);
+    }
+    return 0;
+  }
+
+  static Future<void> saveLocalRating(dynamic serviceId, double rating) async {
+    await LocalStorageService.save(_localRatingKey(serviceId), rating);
+  }
+
+  static double? getLocalRating(dynamic serviceId) {
+    final v = LocalStorageService.get(_localRatingKey(serviceId));
+    return v == null ? null : double.tryParse(v.toString());
   }
 
   static Future<Map<String, dynamic>> submitQuestionnaire(
@@ -1221,14 +1287,16 @@ class ApiService {
       /// ============================================
 
       if (!online) {
-        /// EXISTING CACHE
+        /// BILLING LAST RECEIVED FROM THE SERVER
         final cached = LocalStorageService.getBilling(
           serviceId,
         );
 
-        if (cached != null) {
+        if (cached != null && cached["offline"] != true) {
           return cached;
         }
+
+        /// OFFLINE ESTIMATE – rebuilt each time so a rating added later is used
 
         /// GENERATE NEW OFFLINE BILLING
         return await generateOfflineBillingSummary(
@@ -1766,7 +1834,7 @@ class ApiService {
         serviceId,
       );
 
-      if (existing != null) {
+      if (existing != null && existing["offline"] != true) {
         return existing;
       }
 
@@ -1792,11 +1860,14 @@ class ApiService {
       final service = LocalStorageService.getAgentServiceDetails(
             serviceId,
           ) ??
-          offlineService;
+          offlineService ??
+          LocalStorageService.getServiceDetails(serviceId) ??
+          _findInDashboardCache(serviceId);
 
       if (service == null) {
         throw Exception(
-          "Offline service details not found",
+          "Billing for this business is not saved on this phone yet. "
+          "Please connect to the internet once to load it.",
         );
       }
 
@@ -1820,6 +1891,13 @@ class ApiService {
             0;
       }
 
+      /// RATING WORKED OUT ON THE PHONE FROM THE QUESTIONNAIRE
+      if (rating <= 0) {
+        rating = getLocalRating(serviceId) ??
+            getLocalRating(service["offline_service_id"] ?? service["id"]) ??
+            0;
+      }
+
       /// ============================================
       /// FALLBACK STAR CATEGORY
       /// ============================================
@@ -1830,8 +1908,8 @@ class ApiService {
         star = rating.round();
       }
 
-      /// MANUAL STAR CATEGORY
-      if (service["star_category"] != null) {
+      /// MANUAL STAR CATEGORY (only when no rating is known)
+      if (rating <= 0 && service["star_category"] != null) {
         star = int.tryParse(
               service["star_category"].toString(),
             ) ??
@@ -1843,9 +1921,9 @@ class ApiService {
         star = 1;
       }
 
-      /// IMPORTANT
-      /// KEEP RATING IN SYNC
-      rating = star.toDouble();
+      if (rating <= 0) {
+        rating = star.toDouble();
+      }
 
       /// ============================================
       /// OFFLINE RATE TABLE
@@ -1865,12 +1943,14 @@ class ApiService {
 
       if (rate == null) {
         throw Exception(
-          "Rate chart not found offline",
+          "The fee list is not saved on this phone yet. "
+          "Please connect to the internet once so billing can be shown offline.",
         );
       }
 
+      // The server bills from "price", so use it first to match.
       final amount = double.tryParse(
-            (rate["fee_amount"] ?? rate["price"] ?? "0").toString(),
+            (rate["price"] ?? rate["fee_amount"] ?? "0").toString(),
           ) ??
           0;
 
@@ -1880,7 +1960,9 @@ class ApiService {
 
       final now = DateTime.now();
 
-      final invoice = "OFFLINE-$serviceId-${now.millisecondsSinceEpoch}";
+      final invoice = existing?["reference_id"]?.toString() ??
+          service["reference_id"]?.toString() ??
+          "OFFLINE-$serviceId-${now.millisecondsSinceEpoch}";
 
       final issueDate = "${now.day}/${now.month}/${now.year}";
 
@@ -1913,10 +1995,21 @@ class ApiService {
 
       return billing;
     } catch (e) {
-      throw Exception(
-        "OFFLINE BILLING ERROR: $e",
-      );
+      rethrow;
     }
+  }
+
+  /// A service from the cached agent dashboard (works for services that were
+  /// registered online or have already synced).
+  static Map<String, dynamic>? _findInDashboardCache(int serviceId) {
+    final history = LocalStorageService.getDashboard()?["history"];
+    if (history is! List) return null;
+    for (final item in history) {
+      if (item is Map && item["id"]?.toString() == serviceId.toString()) {
+        return Map<String, dynamic>.from(item);
+      }
+    }
+    return null;
   }
 
   static Future<List<dynamic>> fetchRateChart() {
