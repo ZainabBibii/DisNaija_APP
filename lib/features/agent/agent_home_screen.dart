@@ -963,7 +963,9 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
     Color badgeColor = Colors.grey;
 
-    String badgeText = status;
+    String badgeText = status.isEmpty
+        ? "Unknown"
+        : status[0].toUpperCase() + status.substring(1).replaceAll("_", " ");
 
     switch (status) {
       case "pending":
@@ -982,6 +984,24 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
         badgeColor = Colors.green;
 
         badgeText = "Onboarded";
+        break;
+
+      case "approved":
+        badgeColor = Colors.green;
+
+        badgeText = "Approved";
+        break;
+
+      case "suspended":
+        badgeColor = Colors.blueGrey;
+
+        badgeText = "Suspended";
+        break;
+
+      case "draft":
+        badgeColor = Colors.orange;
+
+        badgeText = "Draft";
         break;
 
       case "rejected":
@@ -1247,7 +1267,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     }
 
     return Image.network(
-      "$siteRoot$image",
+      ApiService.absoluteUrl(image) ?? "",
       width: 60,
       height: 60,
       fit: BoxFit.cover,

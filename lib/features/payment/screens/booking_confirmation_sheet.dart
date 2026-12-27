@@ -4,7 +4,6 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import 'payment_webview.dart';
-import '../../../core/widgets/app_feedback.dart';
 
 /// Guest details, dates and rooms for one room type, then hands over to the
 /// payment gateway. The server prices the stay and checks availability; the
@@ -43,6 +42,11 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
   bool _checkingAvailability = false;
   int? _availableRooms;
   String? _availabilityError;
+  String? _formError;
+
+  void _showFormError(String message) {
+    if (mounted) setState(() => _formError = message);
+  }
 
   int get _serviceId => ApiService.toInt(widget.service["id"]);
   int get _roomId => ApiService.toInt(widget.room["id"]);
@@ -149,17 +153,19 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
   Future<void> _startPayment() async {
     final error = _validate();
     if (error != null) {
-      AppFeedback.error(context, error);
+      _showFormError(error);
       return;
     }
 
-    setState(() => _isProcessing = true);
+    setState(() {
+      _formError = null;
+      _isProcessing = true;
+    });
     await _handlePayment();
     if (mounted) setState(() => _isProcessing = false);
   }
 
   Future<void> _handlePayment() async {
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
 
     try {
@@ -175,7 +181,7 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
       );
 
       if (response["status"] != true || response["data"] is! Map) {
-        AppFeedback.errorOn(messenger, response["message"]?.toString() ?? "The payment could not be started.");
+        _showFormError(response["message"]?.toString() ?? "The payment could not be started.");
         // Dates may have just sold out – refresh the count.
         await _checkAvailability();
         return;
@@ -185,7 +191,7 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
       final url = (data["checkout_url"] ?? data["url"])?.toString();
 
       if (url == null || url.isEmpty) {
-        AppFeedback.errorOn(messenger, "The payment page could not be opened.");
+        _showFormError("The payment page could not be opened.");
         return;
       }
 
@@ -210,7 +216,7 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
         ),
       );
     } catch (e) {
-      AppFeedback.errorOn(messenger, "Could not reach the server. Check your connection and try again.");
+      _showFormError("Could not reach the server. Check your connection and try again.");
     }
   }
 
@@ -339,6 +345,31 @@ class _BookingConfirmationSheetState extends State<BookingConfirmationSheet> {
               ),
 
             const SizedBox(height: 24),
+
+            if (_formError != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _formError!,
+                        style: const TextStyle(color: Colors.red, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
 
             SizedBox(
               width: double.infinity,

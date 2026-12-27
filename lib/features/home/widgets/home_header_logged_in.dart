@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../main.dart';
 import '../../../core/widgets/app_network_image.dart';
+import '../../bookings/my_bookings_screen.dart';
 
 class HomeHeaderLoggedIn extends StatelessWidget {
   final Map<String, dynamic> user;
@@ -21,7 +22,8 @@ class HomeHeaderLoggedIn extends StatelessWidget {
 
     return SliverAppBar(
       backgroundColor: theme.scaffoldBackgroundColor,
-      pinned: true,
+      // Scrolls away fully (a pinned header left an empty strip).
+      pinned: false,
       expandedHeight: 450,
       automaticallyImplyLeading: false,
       flexibleSpace: FlexibleSpaceBar(
@@ -86,7 +88,13 @@ class HomeHeaderLoggedIn extends StatelessWidget {
                         Row(
                           children: [
                             GestureDetector(
-                              onTap: () {},
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const MyBookingsScreen(
+                                      asNotifications: true),
+                                ),
+                              ),
                               child: CircleAvatar(
                                 radius: 16,
                                 backgroundColor: const Color(0xFF0BBAF9),
@@ -192,7 +200,7 @@ class HomeHeaderLoggedIn extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
-                                "Get 50%",
+                                "Discover",
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
@@ -203,7 +211,7 @@ class HomeHeaderLoggedIn extends StatelessWidget {
                                 text: TextSpan(
                                   children: [
                                     TextSpan(
-                                      text: "HOLIDAY\n",
+                                      text: "VERIFIED\n",
                                       style: theme.textTheme.headlineSmall
                                           ?.copyWith(
                                         color: const Color(0xFF0BBAF9),
@@ -211,7 +219,7 @@ class HomeHeaderLoggedIn extends StatelessWidget {
                                       ),
                                     ),
                                     TextSpan(
-                                      text: "DISCOUNT",
+                                      text: "STAYS",
                                       style: theme.textTheme.headlineSmall
                                           ?.copyWith(
                                         color: Colors.white,
@@ -223,7 +231,7 @@ class HomeHeaderLoggedIn extends StatelessWidget {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                "Escape, relax, and experience comfort at half the price.",
+                                "Hotels, restaurants and lounges across Nigeria, rated by DisNaija.",
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: Colors.white70,
                                 ),
@@ -240,7 +248,7 @@ class HomeHeaderLoggedIn extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(30),
                                     ),
                                   ),
-                                  child: const Text("Get Now"),
+                                  child: const Text("Explore"),
                                 ),
                               ),
                             ],

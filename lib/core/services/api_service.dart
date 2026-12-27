@@ -684,6 +684,51 @@ class ApiService {
     return user;
   }
 
+  /// Forgot password, step 1: e-mails a 6-digit code. Returns the message.
+  static Future<String> requestPasswordReset(String email) async {
+    final response = await _retryRequest(() => http.post(
+          Uri.parse("$authBaseUrl/forgot_password.php"),
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode({"email": email}),
+        ));
+    final data = safeJsonDecode(response.body);
+    if (data["status"] != true) {
+      throw Exception(data["message"] ?? "The reset code could not be sent.");
+    }
+    return (data["message"] ?? "A reset code has been sent.").toString();
+  }
+
+  /// Forgot password, step 2: sets the new password with the e-mailed code.
+  static Future<String> resetPassword(
+      String email, String code, String password) async {
+    final response = await _retryRequest(() => http.post(
+          Uri.parse("$authBaseUrl/reset_password.php"),
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode(
+              {"email": email, "code": code, "password": password}),
+        ));
+    final data = safeJsonDecode(response.body);
+    if (data["status"] != true) {
+      throw Exception(data["message"] ?? "The password could not be changed.");
+    }
+    return (data["message"] ?? "Your password has been changed.").toString();
+  }
+
+  /// Bookings made by the logged-in user, newest first.
+  static Future<Map<String, dynamic>> fetchMyBookings({int page = 1, int perPage = 20}) async {
+    final token = await AuthService.getToken();
+    final response = await _retryRequest(() => http.post(
+          Uri.parse("$apiRoot/user/my_bookings.php"),
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode({"token": token, "page": page, "per_page": perPage}),
+        ));
+    final data = safeJsonDecode(response.body);
+    if (data["status"] != true || data["data"] is! Map) {
+      throw Exception(data["message"] ?? "Your bookings could not be loaded.");
+    }
+    return Map<String, dynamic>.from(data["data"]);
+  }
+
   static Future<void> register(
     String name,
     String email,

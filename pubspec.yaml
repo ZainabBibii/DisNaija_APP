@@ -3,7 +3,7 @@ description: DisNaija Hotel Management System – A comprehensive solution for r
 
 publish_to: 'none'
 
-version: 2.0.0+9
+version: 2.0.1+10
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

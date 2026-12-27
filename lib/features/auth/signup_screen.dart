@@ -180,6 +180,8 @@ class _SignupScreenState extends State<SignupScreen> {
                 child: ElevatedButton(
                   onPressed: isLoading ? null : register,
                   style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0BBAF9),
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(30),
                     ),
@@ -190,7 +192,7 @@ class _SignupScreenState extends State<SignupScreen> {
                           width: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: colors.onPrimary,
+                            color: const Color(0xFF0BBAF9),
                           ),
                         )
                       : const Text(

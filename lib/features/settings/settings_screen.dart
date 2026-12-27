@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/utils/validators.dart';
+import '../bookings/my_bookings_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -328,6 +329,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: changePasswordDialog,
                 ),
 
+                if (!isAgent)
+                  ListTile(
+                    leading: const Icon(Icons.luggage_outlined),
+                    title: const Text("My bookings"),
+                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MyBookingsScreen()),
+                    ),
+                  ),
+
                 if (isAgent)
                   ListTile(
                     leading: const Icon(Icons.badge_outlined),
@@ -358,7 +370,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     leading: const Icon(Icons.location_on_outlined),
                     title: const Text("Registered Location"),
                     subtitle: Text(
-                        "${tempLga ?? user?["lga_name"] ?? ""}, ${tempState ?? user?["state_name"] ?? ""}"),
+                      [
+                        (tempLga ?? user?["lga_name"] ?? "").toString().trim(),
+                        (tempState ?? user?["state_name"] ?? "").toString().trim(),
+                      ].where((p) => p.isNotEmpty).join(", ").ifEmpty("Not set"),
+                    ),
                   ),
 
                 SwitchListTile(
@@ -408,4 +424,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+}
+
+extension _IfEmpty on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }

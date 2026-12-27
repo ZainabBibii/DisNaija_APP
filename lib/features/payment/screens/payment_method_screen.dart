@@ -186,14 +186,36 @@ class _PaymentMethodScreenState
                                     const SizedBox(
                                         height: 4),
                                     Text(
-                                      "Environment: ${gateway["environment"]}",
-                                      style:
-                                           TextStyle(
-                                        color: Theme.of(context).colorScheme.onSurface,
-                                        fontSize:
-                                            12,
+                                      _gatewaySubtitle(gateway["gateway"]),
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.65),
+                                        fontSize: 12,
                                       ),
                                     ),
+                                    if (!_isLive(gateway["environment"])) ...[
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.orange
+                                              .withValues(alpha: 0.15),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          "Test mode – no real charge",
+                                          style: TextStyle(
+                                            color: Colors.orange,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -207,8 +229,10 @@ class _PaymentMethodScreenState
                                 color: isSelected
                                     ? AppColors
                                         .accentBlue
-                                    : Colors
-                                        .white38,
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.35),
                               )
                             ],
                           ),
@@ -254,6 +278,26 @@ class _PaymentMethodScreenState
         ),
       ),
     );
+  }
+
+  bool _isLive(dynamic env) {
+    final e = (env ?? "").toString().toLowerCase();
+    return e == "live" || e == "production" || e == "prod";
+  }
+
+  String _gatewaySubtitle(dynamic name) {
+    switch ((name ?? "").toString().toLowerCase()) {
+      case "paystack":
+        return "Card, bank transfer or USSD";
+      case "flutterwave":
+        return "Card, bank transfer, USSD or mobile money";
+      case "stripe":
+        return "Debit or credit card";
+      case "paypal":
+        return "PayPal balance or linked card";
+      default:
+        return "Secure online payment";
+    }
   }
 
   void _openBookingSheet() {

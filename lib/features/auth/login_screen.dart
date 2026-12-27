@@ -1,3 +1,4 @@
+import 'forgot_password_screen.dart';
 import 'package:flutter/material.dart';
 import '../../core/services/api_service.dart';
 import '../../core/widgets/partner_logos_strip.dart';
@@ -158,7 +159,28 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              const SizedBox(height: 30),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () async {
+                    final email = await Navigator.push<String>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ForgotPasswordScreen(
+                          initialEmail: emailController.text.trim(),
+                        ),
+                      ),
+                    );
+                    if (email != null && mounted) {
+                      emailController.text = email;
+                      passwordController.clear();
+                    }
+                  },
+                  child: const Text("Forgot password?"),
+                ),
+              ),
+
+              const SizedBox(height: 14),
 
               /// LOGIN BUTTON
               SizedBox(

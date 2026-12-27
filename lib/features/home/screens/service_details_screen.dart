@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/status_bar_scrim.dart';
 import '../../../core/widgets/app_network_image.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -52,36 +53,53 @@ class _ExpandableTextState extends State<ExpandableText> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          widget.text,
-          maxLines: _expanded ? null : widget.maxLines,
-          overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-          style: TextStyle(
-            color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
-            height: 1.6,
+    final muted =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8);
+    final style = TextStyle(color: muted, height: 1.6);
+    final text = widget.text.trim();
+
+    if (text.isEmpty) {
+      return Text(
+        "No description has been added for this business yet.",
+        style: style.copyWith(fontStyle: FontStyle.italic),
+      );
+    }
+
+    return LayoutBuilder(builder: (context, constraints) {
+      // Only offer "Read More" when the text is longer than the preview.
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        maxLines: widget.maxLines,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: constraints.maxWidth);
+      final overflows = painter.didExceedMaxLines;
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            text,
+            maxLines: _expanded ? null : widget.maxLines,
+            overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+            style: style,
           ),
-        ),
-        const SizedBox(height: 6),
-        GestureDetector(
-          onTap: () {
-            setState(() {
-              _expanded = !_expanded;
-            });
-          },
-          child: Text(
-            _expanded ? "Read Less" : "Read More",
-            style: const TextStyle(
-              color: AppColors.accentBlue,
-              fontWeight: FontWeight.w600,
+          if (overflows) ...[
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Text(
+                _expanded ? "Read Less" : "Read More",
+                style: const TextStyle(
+                  color: AppColors.accentBlue,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
-    );
+          ],
+        ],
+      );
+    });
   }
 }
 
@@ -96,9 +114,11 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
   @override
   void initState() {
     super.initState();
-    _future = ApiService.fetchServiceDetails(widget.serviceId, asAgent: widget.agentPreview);
+    _future = ApiService.fetchServiceDetails(widget.serviceId,
+        asAgent: widget.agentPreview);
     _tabController = TabController(length: 3, vsync: this);
-    _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId, asAgent: widget.agentPreview);
+    _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId,
+        asAgent: widget.agentPreview);
 
     _tabController.addListener(() {
       setState(() {});
@@ -109,9 +129,18 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
   /// the registration fee still due (pay), approved, or rejected.
   Widget _agentStatusBanner(Map<String, dynamic> view) {
     final status = (view["status"] ?? "").toString().toLowerCase();
-    final fee = double.tryParse(view["registration_fee"]?.toString() ?? "") ?? 0;
-    const paidStatuses = {"paid", "completed", "complete", "success", "successful", "confirmed"};
-    final paid = paidStatuses.contains((view["payment_status"] ?? "").toString().toLowerCase()) ||
+    final fee =
+        double.tryParse(view["registration_fee"]?.toString() ?? "") ?? 0;
+    const paidStatuses = {
+      "paid",
+      "completed",
+      "complete",
+      "success",
+      "successful",
+      "confirmed"
+    };
+    final paid = paidStatuses.contains(
+            (view["payment_status"] ?? "").toString().toLowerCase()) ||
         (view.containsKey("registration_fee") && fee <= 0);
     final approved = status == "approved" || status == "onboarded";
 
@@ -125,7 +154,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
       color = Colors.red;
       icon = Icons.cancel_outlined;
       title = "Not approved";
-      message = "The State Administrator did not approve this business. Contact them for the reason.";
+      message =
+          "The State Administrator did not approve this business. Contact them for the reason.";
     } else if (approved && !paid) {
       color = Colors.orange;
       icon = Icons.payments_outlined;
@@ -138,18 +168,21 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
       color = Colors.green;
       icon = Icons.verified;
       title = status == "onboarded" ? "Approved and onboarded" : "Approved";
-      message = "Registration is complete and paid. This business is live on DisNaija.";
+      message =
+          "Registration is complete and paid. This business is live on DisNaija.";
       action = "View bill";
     } else if (view.isEmpty) {
       color = Colors.grey;
       icon = Icons.info_outline;
       title = "Status not available";
-      message = "Pull down or reopen this page when you are online to see the approval status.";
+      message =
+          "Pull down or reopen this page when you are online to see the approval status.";
     } else {
       color = Colors.blue;
       icon = Icons.hourglass_top;
       title = "Submitted – waiting for approval";
-      message = "Guests will see this business once the State Administrator approves it.";
+      message =
+          "Guests will see this business once the State Administrator approves it.";
       action = "View bill";
     }
 
@@ -170,13 +203,18 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 15)),
+                Text(title,
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                        fontSize: 15)),
                 const SizedBox(height: 4),
                 Text(message, style: const TextStyle(fontSize: 13)),
                 if (view["invoice_number"] != null) ...[
                   const SizedBox(height: 4),
                   Text("Reference: ${view["invoice_number"]}",
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600)),
                 ],
                 if (action != null && widget.onOpenProgress != null) ...[
                   const SizedBox(height: 10),
@@ -208,8 +246,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
             return _errorState(
               "This business could not be loaded. It may no longer be listed, or you may be offline.",
               () => setState(() {
-                _future = ApiService.fetchServiceDetails(widget.serviceId, asAgent: widget.agentPreview);
-                _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId, asAgent: widget.agentPreview);
+                _future = ApiService.fetchServiceDetails(widget.serviceId,
+                    asAgent: widget.agentPreview);
+                _roomsFuture = ApiService.fetchRoomCategories(widget.serviceId,
+                    asAgent: widget.agentPreview);
               }),
             );
           }
@@ -222,7 +262,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
           final service = Map<String, dynamic>.from(data["service"] ?? {});
           final images = <String>[
             ...List<dynamic>.from(data["images"] ?? [])
-                .map((e) => ApiService.absoluteUrl(e is Map ? e["image_path"] : e))
+                .map((e) =>
+                    ApiService.absoluteUrl(e is Map ? e["image_path"] : e))
                 .whereType<String>(),
           ];
           if (images.isEmpty) {
@@ -233,573 +274,598 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
             _currentIndex = 0;
           }
 
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: _buildTopSection(images),
-              ),
-              if (widget.agentPreview)
+          return StatusBarScrim(
+            threshold: 380,
+            child: CustomScrollView(
+              slivers: [
                 SliverToBoxAdapter(
-                  child: _agentStatusBanner(
-                    data["agent_view"] is Map
-                        ? Map<String, dynamic>.from(data["agent_view"])
-                        : const {},
-                  ),
+                  child: _buildTopSection(images),
                 ),
-              SliverToBoxAdapter(
-                child: Container(
-                  color: Theme.of(context).colorScheme.surface,
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      /// TITLE + RATING
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              service["business_name"]?.toString() ?? "",
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
+                if (widget.agentPreview)
+                  SliverToBoxAdapter(
+                    child: _agentStatusBanner(
+                      data["agent_view"] is Map
+                          ? Map<String, dynamic>.from(data["agent_view"])
+                          : const {},
+                    ),
+                  ),
+                SliverToBoxAdapter(
+                  child: Container(
+                    color: Theme.of(context).colorScheme.surface,
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        /// TITLE + RATING
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                service["business_name"]?.toString() ?? "",
+                                style: TextStyle(
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                          ),
-                          Row(
-                            children: [
-                              const Icon(Icons.star,
-                                  color: Colors.yellow, size: 18),
-                              const SizedBox(width: 4),
-                              Text(
-                                ApiService.toDouble(service["rating"]).toStringAsFixed(1),
-                                style: TextStyle(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface),
-                              ),
-                            ],
-                          )
-                        ],
-                      ),
+                            Row(
+                              children: [
+                                const Icon(Icons.star,
+                                    color: Colors.yellow, size: 18),
+                                const SizedBox(width: 4),
+                                Text(
+                                  ApiService.toDouble(service["rating"])
+                                      .toStringAsFixed(1),
+                                  style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface),
+                                ),
+                              ],
+                            )
+                          ],
+                        ),
 
-                      const SizedBox(height: 10),
+                        const SizedBox(height: 10),
 
-                      /// ADDRESS + DISCOUNT
-                      Row(
-                        children: [
-                          Icon(Icons.location_on_outlined,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.6),
-                              size: 16),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              [
-                                service["address"],
-                                service["lga_name"],
-                                service["state_name"],
-                              ]
-                                  .where((e) => e != null && e.toString().trim().isNotEmpty)
-                                  .join(", "),
-                              style: TextStyle(
+                        /// ADDRESS + DISCOUNT
+                        Row(
+                          children: [
+                            Icon(Icons.location_on_outlined,
                                 color: Theme.of(context)
                                     .colorScheme
                                     .onSurface
                                     .withValues(alpha: 0.6),
-                              ),
-                            ),
-                          ),
-                          if (ApiService.toDouble(service["min_price"]) > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 6),
-                              decoration: BoxDecoration(
-                                color:
-                                    AppColors.accentBlue.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
+                                size: 16),
+                            const SizedBox(width: 6),
+                            Expanded(
                               child: Text(
-                                "From ₦${ApiService.toDouble(service["min_price"]).toStringAsFixed(0)}",
-                                style: const TextStyle(
-                                  color: AppColors.accentBlue,
-                                  fontWeight: FontWeight.w600,
+                                [
+                                  service["address"],
+                                  service["lga_name"],
+                                  service["state_name"],
+                                ]
+                                    .where((e) =>
+                                        e != null &&
+                                        e.toString().trim().isNotEmpty)
+                                    .join(", "),
+                                style: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.6),
                                 ),
                               ),
-                            )
-                        ],
-                      ),
-
-                      const SizedBox(height: 25),
-
-                      /// ================= CUSTOM TAB BAR =================
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surface,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: TabBar(
-                          controller: _tabController,
-                          indicator: BoxDecoration(
-                            color: AppColors.accentBlue,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          labelColor: Theme.of(context).colorScheme.onPrimary,
-                          unselectedLabelColor: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.6),
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          tabs: const [
-                            Tab(text: "Overview"),
-                            Tab(text: "Gallery"),
-                            Tab(text: "Live Map"),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      /// ================= TAB CONTENT =================
-                      SizedBox(
-                        height: 500,
-                        child: TabBarView(
-                          controller: _tabController,
-                          children: [
-                            /// OVERVIEW
-                            SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  /// DESCRIPTION
-                                  ExpandableText(
-                                    text: service["description"] ?? "",
-                                    maxLines: 5,
-                                  ),
-
-                                  const SizedBox(height: 30),
-
-                                  /// ROOM CATEGORY TITLE
-                                  Text(
-                                    "Room Category",
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 6),
-
-                                  Text(
-                                    widget.agentPreview
-                                        ? "Room types and rates registered for this business"
-                                        : "Choose any room of your choice",
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.6),
-                                      fontSize: 13,
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 20),
-
-                                  FutureBuilder<List<dynamic>>(
-                                    future: _roomsFuture,
-                                    builder: (context, snapshot) {
-                                      if (snapshot.hasError) {
-                                        return Column(
-                                          children: [
-                                            Text(
-                                              "Rooms could not be loaded.",
-                                              style: TextStyle(
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurface
-                                                      .withValues(alpha: 0.6)),
-                                            ),
-                                            TextButton(
-                                              onPressed: () => setState(() {
-                                                _roomsFuture = ApiService
-                                                    .fetchRoomCategories(
-                                                        widget.serviceId,
-                                                        asAgent: widget.agentPreview);
-                                              }),
-                                              child: const Text("Try again"),
-                                            ),
-                                          ],
-                                        );
-                                      }
-
-                                      if (!snapshot.hasData) {
-                                        return const Center(
-                                          child: CircularProgressIndicator(),
-                                        );
-                                      }
-
-                                      final rooms = snapshot.data!;
-                                      _rooms = rooms;
-
-                                      if (rooms.isEmpty) {
-                                        return Text(
-                                          widget.agentPreview
-                                              ? "No room types have been added for this business yet."
-                                              : "No rooms are available for booking at the moment.",
-                                          style: TextStyle(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface
-                                                  .withValues(alpha: 0.6)),
-                                        );
-                                      }
-
-                                      return Column(
-                                        children: rooms.map((room) {
-                                          final imageUrl = ApiService.absoluteUrl(
-                                                  room["room_image_url"] ??
-                                                      room["room_image"]) ??
-                                              "";
-                                          final maxGuests = ApiService.toInt(
-                                              room["max_guests"]);
-                                          final available = room
-                                                  .containsKey("available_rooms")
-                                              ? ApiService.toInt(
-                                                  room["available_rooms"])
-                                              : null;
-
-                                          return GestureDetector(
-                                            // Agents only view rooms; they cannot book.
-                                            onTap: widget.agentPreview ? null : () {
-                                              setState(() {
-                                                if (_selectedRoom?["id"] ==
-                                                    room["id"]) {
-                                                  _selectedRoom = null;
-                                                } else {
-                                                  _selectedRoom = room;
-                                                }
-                                              });
-                                            },
-                                            child: Container(
-                                              margin: const EdgeInsets.only(
-                                                  bottom: 16),
-                                              padding: const EdgeInsets.all(16),
-                                              decoration: BoxDecoration(
-                                                color: _selectedRoom?["id"] ==
-                                                        room["id"]
-                                                    ? AppColors.accentBlue
-                                                    : Theme.of(context)
-                                                        .colorScheme
-                                                        .surface,
-                                                borderRadius:
-                                                    BorderRadius.circular(18),
-                                                border: Border.all(
-                                                  color: _selectedRoom?["id"] ==
-                                                          room["id"]
-                                                      ? AppColors.accentBlue
-                                                      : Colors.transparent,
-                                                  width: 1.5,
-                                                ),
-                                              ),
-
-                                              /// ✅ Container takes ONE child → use Row
-                                              child: Row(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  /// ROOM IMAGE
-                                                  ClipRRect(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            12),
-                                                    child: Image.network(
-                                                      imageUrl,
-                                                      width: 80,
-                                                      height: 90,
-                                                      fit: BoxFit.cover,
-                                                      errorBuilder:
-                                                          (_, __, ___) =>
-                                                              Container(
-                                                        width: 80,
-                                                        height: 90,
-                                                        color: Theme.of(context)
-                                                            .colorScheme
-                                                            .surface
-                                                            .withValues(
-                                                                alpha: 0.5),
-                                                        child: Icon(
-                                                          Icons.image,
-                                                          color:
-                                                              Theme.of(context)
-                                                                  .colorScheme
-                                                                  .onSurface,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-
-                                                  const SizedBox(width: 14),
-
-                                                  /// ROOM INFO
-                                                  Expanded(
-                                                    child: Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        Text(
-                                                          room["room_name"] ??
-                                                              "",
-                                                          style: TextStyle(
-                                                            color: Theme.of(
-                                                                    context)
-                                                                .colorScheme
-                                                                .onSurface,
-                                                            fontWeight:
-                                                                FontWeight.bold,
-                                                            fontSize: 15,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                            height: 4),
-                                                        Text(
-                                                          "₦${ApiService.toDouble(room["price"]).toStringAsFixed(0)} / night",
-                                                          style: TextStyle(
-                                                            color: Theme.of(
-                                                                    context)
-                                                                .colorScheme
-                                                                .onSurface,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                            height: 4),
-                                                        Text(
-                                                          [
-                                                            if (maxGuests > 0)
-                                                              "Up to $maxGuests guest(s)",
-                                                            if (available !=
-                                                                null)
-                                                              available > 0
-                                                                  ? "$available available tonight"
-                                                                  : "Fully booked tonight",
-                                                          ].join(" · "),
-                                                          style: TextStyle(
-                                                            fontSize: 12,
-                                                            color: available ==
-                                                                    0
-                                                                ? Colors.red
-                                                                : Theme.of(
-                                                                        context)
-                                                                    .colorScheme
-                                                                    .onSurface
-                                                                    .withValues(
-                                                                        alpha:
-                                                                            0.7),
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                            height: 8),
-                                                        Text(
-                                                          room["description"] ??
-                                                              "",
-                                                          maxLines: 2,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            color: Theme.of(
-                                                                    context)
-                                                                .colorScheme
-                                                                .onSurface
-                                                                .withValues(
-                                                                    alpha: 0.6),
-                                                            fontSize: 13,
-                                                            height: 1.5,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          );
-                                        }).toList(),
-                                      );
-                                    },
-                                  ),
-
-                                  const SizedBox(height: 30),
-                                ],
-                              ),
                             ),
-
-                            /// GALLERY
-                            _buildGalleryTab(images),
-
-                            /// LIVE MAP
-                            _buildLiveMapTab(service),
+                            if (ApiService.toDouble(service["min_price"]) > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.accentBlue
+                                      .withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  "From ₦${ApiService.toDouble(service["min_price"]).toStringAsFixed(0)}",
+                                  style: const TextStyle(
+                                    color: AppColors.accentBlue,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              )
                           ],
                         ),
-                      ),
 
-                      /// ================= CONTACT SECTION (ONLY OVERVIEW) =================
-                      if (_tabController.index == 0) ...[
-                        const SizedBox(height: 35),
-                        Text(
-                          "Contact Details",
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 25),
+
+                        /// ================= CUSTOM TAB BAR =================
                         Container(
-                          padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: Theme.of(context).colorScheme.surface,
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          child: Row(
-                            children: [
-                              AppAvatar(
-                                url: service["owner_image"],
-                                radius: 30,
-                                backgroundColor: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.2),
-                                fallback: Icon(Icons.person,
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
+                          child: TabBar(
+                            controller: _tabController,
+                            indicator: BoxDecoration(
+                              color: AppColors.accentBlue,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            labelColor: Theme.of(context).colorScheme.onPrimary,
+                            unselectedLabelColor: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.6),
+                            indicatorSize: TabBarIndicatorSize.tab,
+                            tabs: const [
+                              Tab(text: "Overview"),
+                              Tab(text: "Gallery"),
+                              Tab(text: "Live Map"),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        /// ================= TAB CONTENT =================
+                        // Overview grows with its content (no empty gap);
+                        // gallery and map get a fixed height.
+                        <Widget Function()>[
+                          /// OVERVIEW
+                          () => SizedBox(
+                                width: double.infinity,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    /// DESCRIPTION
+                                    ExpandableText(
+                                      text: service["description"] ?? "",
+                                      maxLines: 5,
+                                    ),
+
+                                    const SizedBox(height: 30),
+
+                                    /// ROOM CATEGORY TITLE
                                     Text(
-                                      service["owner_name"] ?? "Owner",
+                                      "Room Category",
                                       style: TextStyle(
                                         color: Theme.of(context)
                                             .colorScheme
                                             .onSurface,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
+
+                                    const SizedBox(height: 6),
+
                                     Text(
-                                      service["owner_phone"] ?? "",
+                                      widget.agentPreview
+                                          ? "Room types and rates registered for this business"
+                                          : "Choose any room of your choice",
                                       style: TextStyle(
                                         color: Theme.of(context)
                                             .colorScheme
                                             .onSurface
                                             .withValues(alpha: 0.6),
+                                        fontSize: 13,
                                       ),
                                     ),
+
+                                    const SizedBox(height: 20),
+
+                                    FutureBuilder<List<dynamic>>(
+                                      future: _roomsFuture,
+                                      builder: (context, snapshot) {
+                                        if (snapshot.hasError) {
+                                          return Column(
+                                            children: [
+                                              Text(
+                                                "Rooms could not be loaded.",
+                                                style: TextStyle(
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .onSurface
+                                                        .withValues(
+                                                            alpha: 0.6)),
+                                              ),
+                                              TextButton(
+                                                onPressed: () => setState(() {
+                                                  _roomsFuture = ApiService
+                                                      .fetchRoomCategories(
+                                                          widget.serviceId,
+                                                          asAgent: widget
+                                                              .agentPreview);
+                                                }),
+                                                child: const Text("Try again"),
+                                              ),
+                                            ],
+                                          );
+                                        }
+
+                                        if (!snapshot.hasData) {
+                                          return const Center(
+                                            child: CircularProgressIndicator(),
+                                          );
+                                        }
+
+                                        final rooms = snapshot.data!;
+                                        _rooms = rooms;
+
+                                        if (rooms.isEmpty) {
+                                          return Text(
+                                            widget.agentPreview
+                                                ? "No room types have been added for this business yet."
+                                                : "No rooms are available for booking at the moment.",
+                                            style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurface
+                                                    .withValues(alpha: 0.6)),
+                                          );
+                                        }
+
+                                        return Column(
+                                          children: rooms.map((room) {
+                                            final imageUrl =
+                                                ApiService.absoluteUrl(room[
+                                                            "room_image_url"] ??
+                                                        room["room_image"]) ??
+                                                    "";
+                                            final maxGuests = ApiService.toInt(
+                                                room["max_guests"]);
+                                            final available = room.containsKey(
+                                                    "available_rooms")
+                                                ? ApiService.toInt(
+                                                    room["available_rooms"])
+                                                : null;
+
+                                            return GestureDetector(
+                                              // Agents only view rooms; they cannot book.
+                                              onTap: widget.agentPreview
+                                                  ? null
+                                                  : () {
+                                                      setState(() {
+                                                        if (_selectedRoom?[
+                                                                "id"] ==
+                                                            room["id"]) {
+                                                          _selectedRoom = null;
+                                                        } else {
+                                                          _selectedRoom = room;
+                                                        }
+                                                      });
+                                                    },
+                                              child: Container(
+                                                margin: const EdgeInsets.only(
+                                                    bottom: 16),
+                                                padding:
+                                                    const EdgeInsets.all(16),
+                                                decoration: BoxDecoration(
+                                                  color: _selectedRoom?["id"] ==
+                                                          room["id"]
+                                                      ? AppColors.accentBlue
+                                                          .withValues(
+                                                              alpha: 0.12)
+                                                      : Theme.of(context)
+                                                          .colorScheme
+                                                          .surface,
+                                                  borderRadius:
+                                                      BorderRadius.circular(18),
+                                                  border: Border.all(
+                                                    color: _selectedRoom?[
+                                                                "id"] ==
+                                                            room["id"]
+                                                        ? AppColors.accentBlue
+                                                        : Colors.transparent,
+                                                    width: 1.5,
+                                                  ),
+                                                ),
+
+                                                /// ✅ Container takes ONE child → use Row
+                                                child: Row(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    /// ROOM IMAGE
+                                                    ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              12),
+                                                      child: Image.network(
+                                                        imageUrl,
+                                                        width: 80,
+                                                        height: 90,
+                                                        fit: BoxFit.cover,
+                                                        errorBuilder:
+                                                            (_, __, ___) =>
+                                                                Container(
+                                                          width: 80,
+                                                          height: 90,
+                                                          color:
+                                                              Theme.of(context)
+                                                                  .colorScheme
+                                                                  .surface
+                                                                  .withValues(
+                                                                      alpha:
+                                                                          0.5),
+                                                          child: Icon(
+                                                            Icons.image,
+                                                            color: Theme.of(
+                                                                    context)
+                                                                .colorScheme
+                                                                .onSurface,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+
+                                                    const SizedBox(width: 14),
+
+                                                    /// ROOM INFO
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            room["room_name"] ??
+                                                                "",
+                                                            style: TextStyle(
+                                                              color: Theme.of(
+                                                                      context)
+                                                                  .colorScheme
+                                                                  .onSurface,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              fontSize: 15,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 4),
+                                                          Text(
+                                                            "₦${ApiService.toDouble(room["price"]).toStringAsFixed(0)} / night",
+                                                            style: TextStyle(
+                                                              color: Theme.of(
+                                                                      context)
+                                                                  .colorScheme
+                                                                  .onSurface,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 4),
+                                                          Text(
+                                                            [
+                                                              if (maxGuests > 0)
+                                                                "Up to $maxGuests guest(s)",
+                                                              if (available !=
+                                                                  null)
+                                                                available > 0
+                                                                    ? "$available available tonight"
+                                                                    : "Fully booked tonight",
+                                                            ].join(" · "),
+                                                            style: TextStyle(
+                                                              fontSize: 12,
+                                                              color: available ==
+                                                                      0
+                                                                  ? Colors.red
+                                                                  : Theme.of(
+                                                                          context)
+                                                                      .colorScheme
+                                                                      .onSurface
+                                                                      .withValues(
+                                                                          alpha:
+                                                                              0.7),
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 8),
+                                                          Text(
+                                                            room["description"] ??
+                                                                "",
+                                                            maxLines: 2,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              color: Theme.of(
+                                                                      context)
+                                                                  .colorScheme
+                                                                  .onSurface
+                                                                  .withValues(
+                                                                      alpha:
+                                                                          0.6),
+                                                              fontSize: 13,
+                                                              height: 1.5,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
+                                        );
+                                      },
+                                    ),
+
+                                    const SizedBox(height: 30),
                                   ],
                                 ),
                               ),
-                              CircleAvatar(
-                                radius: 24,
-                                backgroundColor: AppColors.accentBlue,
-                                child: Icon(Icons.chat,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface),
+
+                          /// GALLERY
+                          () => SizedBox(
+                              height: 500, child: _buildGalleryTab(images)),
+
+                          /// LIVE MAP
+                          () => SizedBox(
+                              height: 500, child: _buildLiveMapTab(service)),
+                        ][_tabController.index](),
+
+                        /// ================= CONTACT SECTION (ONLY OVERVIEW) =================
+                        if (_tabController.index == 0) ...[
+                          const SizedBox(height: 35),
+                          Text(
+                            "Contact Details",
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              children: [
+                                AppAvatar(
+                                  url: service["owner_image"],
+                                  radius: 30,
+                                  backgroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.2),
+                                  fallback: Icon(Icons.person,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        service["owner_name"] ?? "Owner",
+                                        style: TextStyle(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        service["owner_phone"] ?? "",
+                                        style: TextStyle(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                              .withValues(alpha: 0.6),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                CircleAvatar(
+                                  radius: 24,
+                                  backgroundColor: AppColors.accentBlue,
+                                  child: Icon(Icons.chat,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface),
+                                ),
+                                const SizedBox(width: 12),
+                                CircleAvatar(
+                                  radius: 24,
+                                  backgroundColor: AppColors.accentBlue,
+                                  child: Icon(Icons.phone,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+
+                        /// ================= SINGLE GLOBAL VIEW MAP BUTTON =================
+                        const SizedBox(height: 35),
+
+                        SizedBox(
+                          width: double.infinity,
+                          height: 55,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.accentBlue,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
-                              const SizedBox(width: 12),
-                              CircleAvatar(
-                                radius: 24,
-                                backgroundColor: AppColors.accentBlue,
-                                child: Icon(Icons.phone,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface),
+                            ),
+                            onPressed: () {
+                              if (_selectedRoom == null) {
+                                // Open map if no room selected
+                                final lat = double.tryParse(
+                                    service["latitude"].toString());
+                                final lng = double.tryParse(
+                                    service["longitude"].toString());
+
+                                if (lat == null || lng == null) {
+                                  AppFeedback.info(context,
+                                      "The map location for this business has not been added yet.");
+                                  return;
+                                }
+
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => HotelMapScreen(
+                                      service: service,
+                                      images: images,
+                                      latitude: lat,
+                                      longitude: lng,
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                // Open booking screen
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => BookingScreen(
+                                      service: service,
+                                      room: _selectedRoom!,
+                                      images: images,
+                                      allRooms:
+                                          _rooms, // Pass all rooms if needed in booking screen
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            child: Text(
+                              _selectedRoom == null
+                                  ? "View Map Location"
+                                  : "Book Now",
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 16,
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ],
-
-                      /// ================= SINGLE GLOBAL VIEW MAP BUTTON =================
-                      const SizedBox(height: 35),
-
-                      SizedBox(
-                        width: double.infinity,
-                        height: 55,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accentBlue,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed: () {
-                            if (_selectedRoom == null) {
-                              // Open map if no room selected
-                              final lat = double.tryParse(
-                                  service["latitude"].toString());
-                              final lng = double.tryParse(
-                                  service["longitude"].toString());
-
-                              if (lat == null || lng == null) {
-                                AppFeedback.info(context, "The map location for this business has not been added yet.");
-                                return;
-                              }
-
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => HotelMapScreen(
-                                    service: service,
-                                    images: images,
-                                    latitude: lat,
-                                    longitude: lng,
-                                  ),
-                                ),
-                              );
-                            } else {
-                              // Open booking screen
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => BookingScreen(
-                                    service: service,
-                                    room: _selectedRoom!,
-                                    images: images,
-                                    allRooms:
-                                        _rooms, // Pass all rooms if needed in booking screen
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                          child: Text(
-                            _selectedRoom == null
-                                ? "View Map Location"
-                                : "Book Now",
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -838,14 +904,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
         children: [
           /// MAIN IMAGE
           Positioned.fill(
-            child: Image.network(
-              images[_currentIndex],
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                color: Colors.black12,
-                child: const Icon(Icons.hotel, size: 60, color: Colors.black26),
-              ),
-            ),
+            child: AppNetworkImage(images[_currentIndex]),
           ),
 
           /// DARK OVERLAY
@@ -1246,8 +1305,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen>
 // ================= DRAW ROUTE =================
 
   Future<void> _drawRoute(LatLng origin, LatLng destination) async {
-    final url =
-        "$baseUrl/get_route.php"
+    final url = "$baseUrl/get_route.php"
         "?origin=${origin.latitude},${origin.longitude}"
         "&destination=${destination.latitude},${destination.longitude}"
         "&mode=$_travelMode";
@@ -1403,6 +1461,22 @@ class _FullScreenMapPageState extends State<FullScreenMapPage> {
   }
 }
 
+/// "3.0 · 12 reviews", or "Not rated yet".
+String _ratingLabel(Map service) {
+  final rating = double.tryParse(service["rating"]?.toString() ?? "") ?? 0;
+  final reviews = int.tryParse((service["total_reviews"] ??
+                  service["reviews_count"] ??
+                  service["review_count"])
+              ?.toString() ??
+          "") ??
+      0;
+  if (rating <= 0) return "Not rated yet";
+  final r = rating.toStringAsFixed(1);
+  return reviews > 0
+      ? "$r · $reviews review${reviews == 1 ? "" : "s"}"
+      : "$r rating";
+}
+
 class HotelMapScreen extends StatefulWidget {
   final Map service;
   final List images; // ✅ ADD THIS
@@ -1493,6 +1567,11 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
             polylines: _polylines,
             zoomControlsEnabled: false,
             myLocationEnabled: true,
+            // Keep Google's buttons clear of the search bar and the card.
+            padding: EdgeInsets.only(
+              top: MediaQuery.of(context).padding.top + 110,
+              bottom: 330,
+            ),
             onMapCreated: (controller) {
               _controller = controller;
               _drawRoute(origin, destination);
@@ -1577,11 +1656,11 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Theme.of(context)
-                    .colorScheme
-                    .surface
-                    .withValues(alpha: 0.9),
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black26, blurRadius: 16),
+                ],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1628,7 +1707,7 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
                     children: [
                       Icon(Icons.star, color: Colors.yellow, size: 16),
                       SizedBox(width: 5),
-                      Text("4.5 ratings",
+                      Text(_ratingLabel(widget.service),
                           style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -1731,9 +1810,7 @@ class _HotelMapScreenState extends State<HotelMapScreen> {
   }
 
   Future<void> _drawRoute(LatLng origin, LatLng destination) async {
-    final uri = Uri.parse(
-            "$baseUrl/get_route.php")
-        .replace(queryParameters: {
+    final uri = Uri.parse("$baseUrl/get_route.php").replace(queryParameters: {
       "origin": "${origin.latitude},${origin.longitude}",
       "destination": "${destination.latitude},${destination.longitude}",
     });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/services/api_service.dart';
 import 'widgets/service_card.dart';
@@ -7,6 +9,7 @@ import '../../core/models/lga_model.dart';
 import '../../../core/services/auth_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/widgets/partner_logos_strip.dart';
+import '../../core/widgets/status_bar_scrim.dart';
 import 'widgets/home_header_logged_in.dart';
 import '../../core/widgets/app_feedback.dart';
 
@@ -41,6 +44,45 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<Map<String, dynamic>>? _servicesFuture;
   Map<String, String?> _serviceFilters = {};
   final GlobalKey _servicesSectionKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      _applyServiceFilters({..._serviceFilters, "search": value});
+    });
+  }
+
+  void _scrollToServices() {
+    void reveal() {
+      final ctx = _servicesSectionKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx,
+            duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+      }
+    }
+
+    if (_servicesSectionKey.currentContext != null) {
+      reveal();
+      return;
+    }
+    // The section is further down and not built yet: jump towards the end first.
+    if (!_scrollController.hasClients) return;
+    _scrollController
+        .animateTo(_scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 350), curve: Curves.easeOut)
+        .then((_) =>
+            WidgetsBinding.instance.addPostFrameCallback((_) => reveal()));
+  }
 
   @override
   void initState() {
@@ -147,22 +189,14 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     if (scroll) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final ctx = _servicesSectionKey.currentContext;
-        if (ctx != null) {
-          Scrollable.ensureVisible(
-            ctx,
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToServices());
     }
   }
 
   void _applyServiceFilters(Map<String, String?> filters) {
     _serviceFilters = Map.fromEntries(
-      filters.entries.where((e) => e.value != null && e.value!.trim().isNotEmpty),
+      filters.entries
+          .where((e) => e.value != null && e.value!.trim().isNotEmpty),
     );
     _loadServicesPage(1, scroll: true);
   }
@@ -171,381 +205,387 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: RefreshIndicator(
-        onRefresh: () async {
-          setState(() {
-            selectedCategoryId = null; // reset filter
-            _serviceFilters = {};
-            _recommendedFuture = ApiService.fetchRecommended();
-          });
-          _loadServicesPage(1);
-          LocationService.clearCache();
-          await _loadNearbyHotels();
-        },
-        color: const Color(0xFF0BBAF9),
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            /// HEADER
-            isLoggedIn && user != null
-                ? HomeHeaderLoggedIn(
-                    user: user!,
-                    onFilterTap: _openFilterDialog,
-                    onSearch: (value) {
-                      _applyServiceFilters({
-                        ..._serviceFilters,
-                        "search": value,
-                      });
-                    },
-                  )
-                : HomeHeader(
-                    onFilterTap: _openFilterDialog,
-                    onSearch: (value) {
-                      _applyServiceFilters({
-                        ..._serviceFilters,
-                        "search": value,
-                      });
-                    },
+      body: StatusBarScrim(
+        threshold: 120,
+        child: RefreshIndicator(
+          onRefresh: () async {
+            setState(() {
+              selectedCategoryId = null; // reset filter
+              _serviceFilters = {};
+              _recommendedFuture = ApiService.fetchRecommended();
+            });
+            _loadServicesPage(1);
+            LocationService.clearCache();
+            await _loadNearbyHotels();
+          },
+          color: const Color(0xFF0BBAF9),
+          child: CustomScrollView(
+            controller: _scrollController,
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              /// HEADER
+              isLoggedIn && user != null
+                  ? HomeHeaderLoggedIn(
+                      user: user!,
+                      onFilterTap: _openFilterDialog,
+                      onSearch: _onSearchChanged,
+                    )
+                  : HomeHeader(
+                      onFilterTap: _openFilterDialog,
+                      onSearch: _onSearchChanged,
+                    ),
+              if (isLoggedIn && user != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Categories",
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 16),
+                        FutureBuilder<List<dynamic>>(
+                          future: _categoriesFuture,
+                          builder: (context, snapshot) {
+                            if (!snapshot.hasData) {
+                              return SizedBox(
+                                height: 80,
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    color: const Color(0xFF0BBAF9),
+                                  ),
+                                ),
+                              );
+                            }
+
+                            return SizedBox(
+                              height: 120,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: snapshot.data!.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 14),
+                                itemBuilder: (context, index) {
+                                  final category = snapshot.data![index];
+
+                                  return GestureDetector(
+                                    onTap: () {
+                                      final tappedId =
+                                          ApiService.toInt(category['id']);
+                                      setState(() {
+                                        selectedCategoryId =
+                                            selectedCategoryId == tappedId
+                                                ? null
+                                                : tappedId;
+                                      });
+                                      _applyServiceFilters({
+                                        ..._serviceFilters,
+                                        "category":
+                                            selectedCategoryId?.toString(),
+                                      });
+                                    },
+                                    child: Container(
+                                      width: 100,
+                                      height: 100,
+                                      padding: const EdgeInsets.all(20),
+                                      margin: const EdgeInsets.fromLTRB(
+                                          10, 0, 0, 10),
+                                      decoration: BoxDecoration(
+                                        color: selectedCategoryId ==
+                                                ApiService.toInt(category['id'])
+                                            ? _getCategoryIconColor(category[
+                                                'name']) // strong color when selected
+                                            : _getCategoryColor(category[
+                                                'name']), // soft color when not selected
+                                        borderRadius: BorderRadius.circular(16),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.08),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 20,
+                                            backgroundColor:
+                                                selectedCategoryId ==
+                                                        ApiService.toInt(
+                                                            category['id'])
+                                                    ? Colors.white
+                                                    : _getCategoryIconColor(
+                                                        category['name']),
+                                            child: Icon(
+                                              _getCategoryIcon(
+                                                  category['name']),
+                                              size: 18,
+                                              color: selectedCategoryId ==
+                                                      ApiService.toInt(
+                                                          category['id'])
+                                                  ? _getCategoryIconColor(
+                                                      category['name'])
+                                                  : Colors.white,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              category['name'],
+                                              maxLines: 1,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: selectedCategoryId ==
+                                                        ApiService.toInt(
+                                                            category['id'])
+                                                    ? Colors.white
+                                                    : _getCategoryIconColor(
+                                                        category['name']),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-            if (isLoggedIn && user != null)
+                ),
+
+              /// ===============================
+              /// HOTEL AROUND YOU
+              /// ===============================
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        "Categories",
-                        style: Theme.of(context).textTheme.titleMedium,
+                      /// HEADER ROW
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            "Hotel around you",
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 16),
-                      FutureBuilder<List<dynamic>>(
-                        future: _categoriesFuture,
-                        builder: (context, snapshot) {
-                          if (!snapshot.hasData) {
-                            return SizedBox(
-                              height: 80,
-                              child: Center(
+                      if (_locating && _nearbyFuture == null)
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(12),
+                            child: CircularProgressIndicator(
+                              color: Color(0xFF0BBAF9),
+                            ),
+                          ),
+                        )
+                      else if (_locationResult != null && !_locationResult!.ok)
+                        _locationPrompt(_locationResult!)
+                      else
+                        FutureBuilder<List<dynamic>>(
+                          future: _nearbyFuture,
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState ==
+                                ConnectionState.waiting) {
+                              return Center(
                                 child: CircularProgressIndicator(
                                   color: const Color(0xFF0BBAF9),
                                 ),
+                              );
+                            }
+
+                            if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                              return Text(
+                                "No hospitality services found near your location.",
+                                style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.6)),
+                              );
+                            }
+
+                            // Image (~150) + text and button, which grow
+                            // with the phone's text size.
+                            return SizedBox(
+                              height: 150 +
+                                  165 *
+                                      MediaQuery.textScalerOf(context).scale(1),
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: snapshot.data!.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 16),
+                                itemBuilder: (context, index) {
+                                  return ServiceCard(
+                                    service: snapshot.data![index],
+                                    isCompact: true,
+                                    isPrimary: index == 0, // 👈 FIRST CARD ONLY
+                                  );
+                                },
                               ),
                             );
-                          }
+                          },
+                        ),
+                      const SizedBox(height: 30),
+                    ],
+                  ),
+                ),
+              ),
 
-                          return SizedBox(
-                            height: 120,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: snapshot.data!.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(width: 14),
-                              itemBuilder: (context, index) {
-                                final category = snapshot.data![index];
-
-                                return GestureDetector(
-                                  onTap: () {
-                                    final tappedId =
-                                        ApiService.toInt(category['id']);
-                                    setState(() {
-                                      selectedCategoryId =
-                                          selectedCategoryId == tappedId
-                                              ? null
-                                              : tappedId;
-                                    });
-                                    _applyServiceFilters({
-                                      ..._serviceFilters,
-                                      "category":
-                                          selectedCategoryId?.toString(),
-                                    });
-                                  },
-                                  child: Container(
-                                    width: 100,
-                                    height: 100,
-                                    padding: const EdgeInsets.all(20),
-                                    margin:
-                                        const EdgeInsets.fromLTRB(10, 0, 0, 10),
-                                    decoration: BoxDecoration(
-                                      color: selectedCategoryId ==
-                                              ApiService.toInt(category['id'])
-                                          ? _getCategoryIconColor(category[
-                                              'name']) // strong color when selected
-                                          : _getCategoryColor(category[
-                                              'name']), // soft color when not selected
-                                      borderRadius: BorderRadius.circular(16),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.08),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 20,
-                                          backgroundColor: selectedCategoryId ==
-                                                  ApiService.toInt(category['id'])
-                                              ? Colors.white
-                                              : _getCategoryIconColor(
-                                                  category['name']),
-                                          child: Icon(
-                                            _getCategoryIcon(category['name']),
-                                            size: 18,
-                                            color: selectedCategoryId ==
-                                                    ApiService.toInt(category['id'])
-                                                ? _getCategoryIconColor(
-                                                    category['name'])
-                                                : Colors.white,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Text(
-                                          category['name'],
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: selectedCategoryId ==
-                                                    ApiService.toInt(category['id'])
-                                                ? Colors.white
-                                                : _getCategoryIconColor(
-                                                    category['name']),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          );
+              /// ===============================
+              /// RECOMMENDED HOTEL
+              /// ===============================
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        "Recommended Hotel",
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _isRecommendedGrid = !_isRecommendedGrid;
+                          });
                         },
+                        child: Icon(
+                          _isRecommendedGrid
+                              ? Icons.view_carousel
+                              : Icons.grid_view,
+                          color: const Color(0xFF0BBAF9),
+                          size: 22,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
 
-            /// ===============================
-            /// HOTEL AROUND YOU
-            /// ===============================
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    /// HEADER ROW
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          "Hotel around you",
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 16),
+              ),
+
+              FutureBuilder<List<dynamic>>(
+                future: _recommendedFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return SliverToBoxAdapter(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: const Color(0xFF0BBAF9),
+                        ),
+                      ),
+                    );
+                  }
+
+                  if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                    return SliverToBoxAdapter(
+                      child: Center(
+                        child: Text(
+                          "No recommendations available right now.",
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.6)),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    if (_locating && _nearbyFuture == null)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(12),
-                          child: CircularProgressIndicator(
-                            color: Color(0xFF0BBAF9),
-                          ),
+                      ),
+                    );
+                  }
+
+                  if (_isRecommendedGrid) {
+                    return SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      sliver: SliverGrid(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            return ServiceCard(
+                              service: snapshot.data![index],
+                            );
+                          },
+                          childCount: snapshot.data!.length,
                         ),
-                      )
-                    else if (_locationResult != null && !_locationResult!.ok)
-                      _locationPrompt(_locationResult!)
-                    else
-                    FutureBuilder<List<dynamic>>(
-                      future: _nearbyFuture,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState ==
-                            ConnectionState.waiting) {
-                          return Center(
-                            child: CircularProgressIndicator(
-                              color: const Color(0xFF0BBAF9),
-                            ),
-                          );
-                        }
-
-                        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                          return Text(
-                            "No hospitality services found near your location.",
-                            style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.6)),
-                          );
-                        }
-
-                        return SizedBox(
-                          height: 280,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: snapshot.data!.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(width: 16),
-                            itemBuilder: (context, index) {
-                              return ServiceCard(
-                                service: snapshot.data![index],
-                                isCompact: true,
-                                isPrimary: index == 0, // 👈 FIRST CARD ONLY
-                              );
-                            },
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 30),
-                  ],
-                ),
-              ),
-            ),
-
-            /// ===============================
-            /// RECOMMENDED HOTEL
-            /// ===============================
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Recommended Hotel",
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 16,
+                          crossAxisSpacing: 16,
+                          mainAxisExtent: 150 +
+                              165 * MediaQuery.textScalerOf(context).scale(1),
+                        ),
                       ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _isRecommendedGrid = !_isRecommendedGrid;
-                        });
-                      },
-                      child: Icon(
-                        _isRecommendedGrid
-                            ? Icons.view_carousel
-                            : Icons.grid_view,
-                        color: const Color(0xFF0BBAF9),
-                        size: 22,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                    );
+                  }
 
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 16),
-            ),
-
-            FutureBuilder<List<dynamic>>(
-              future: _recommendedFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
                   return SliverToBoxAdapter(
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: const Color(0xFF0BBAF9),
-                      ),
-                    ),
-                  );
-                }
-
-                if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                  return SliverToBoxAdapter(
-                    child: Center(
-                      child: Text(
-                        "No recommendations available right now.",
-                        style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.6)),
-                      ),
-                    ),
-                  );
-                }
-
-                if (_isRecommendedGrid) {
-                  return SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    sliver: SliverGrid(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
+                    child: SizedBox(
+                      height:
+                          150 + 165 * MediaQuery.textScalerOf(context).scale(1),
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: snapshot.data!.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 16),
+                        itemBuilder: (context, index) {
                           return ServiceCard(
                             service: snapshot.data![index],
+                            isCompact: true,
                           );
                         },
-                        childCount: snapshot.data!.length,
-                      ),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 16,
-                        crossAxisSpacing: 16,
-                        mainAxisExtent: 300, // 👈 increase height here
                       ),
                     ),
                   );
-                }
-
-                return SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 280,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: snapshot.data!.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 16),
-                      itemBuilder: (context, index) {
-                        return ServiceCard(
-                          service: snapshot.data![index],
-                          isCompact: true,
-                        );
-                      },
-                    ),
-                  ),
-                );
-              },
-            ),
-
-            /// ===============================
-            /// HOSPITALITY SERVICES (PAGINATED)
-            /// ===============================
-            ..._hospitalityServicesSlivers(),
-
-            /// ===============================
-            /// PARTNERS
-            /// ===============================
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(16, 30, 16, 0),
-                child: PartnerLogosStrip(placement: "app_home"),
+                },
               ),
-            ),
 
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 40),
-            ),
-          ],
+              /// ===============================
+              /// HOSPITALITY SERVICES (PAGINATED)
+              /// ===============================
+              ..._hospitalityServicesSlivers(),
+
+              /// ===============================
+              /// PARTNERS
+              /// ===============================
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 30, 16, 0),
+                  child: PartnerLogosStrip(placement: "app_home"),
+                ),
+              ),
+
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 40),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -577,9 +617,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(width: 8),
           TextButton(
-            onPressed: _locating
-                ? null
-                : () => _loadNearbyHotels(fix: result.issue),
+            onPressed:
+                _locating ? null : () => _loadNearbyHotels(fix: result.issue),
             child: _locating
                 ? const SizedBox(
                     width: 16,
@@ -607,7 +646,9 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Expanded(
                 child: Text(
-                  _hasServiceFilters ? "Search results" : "Hospitality Services",
+                  _hasServiceFilters
+                      ? "Search results"
+                      : "Hospitality Services",
                   style: TextStyle(
                     color: colors.onSurface,
                     fontSize: 18,
@@ -665,13 +706,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? AppStateView.empty(
                       icon: Icons.search_off,
                       title: "No matches",
-                      message: "No businesses match your search. Try other words or clear the filters.",
+                      message:
+                          "No businesses match your search. Try other words or clear the filters.",
                       compact: true,
                     )
                   : AppStateView.empty(
                       icon: Icons.hotel_outlined,
                       title: "No hospitality services yet",
-                      message: "Approved businesses in your state will appear here.",
+                      message:
+                          "Approved businesses in your state will appear here.",
                       compact: true,
                     ),
             );
@@ -728,7 +771,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final children = <Widget>[
       IconButton(
         tooltip: "Previous page",
-        onPressed: page > 1 ? () => _loadServicesPage(page - 1, scroll: true) : null,
+        onPressed:
+            page > 1 ? () => _loadServicesPage(page - 1, scroll: true) : null,
         icon: const Icon(Icons.chevron_left),
       ),
     ];
@@ -774,7 +818,9 @@ class _HomeScreenState extends State<HomeScreen> {
     children.add(
       IconButton(
         tooltip: "Next page",
-        onPressed: page < totalPages ? () => _loadServicesPage(page + 1, scroll: true) : null,
+        onPressed: page < totalPages
+            ? () => _loadServicesPage(page + 1, scroll: true)
+            : null,
         icon: const Icon(Icons.chevron_right),
       ),
     );

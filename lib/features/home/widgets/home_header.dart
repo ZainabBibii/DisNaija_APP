@@ -19,7 +19,8 @@ class HomeHeader extends StatelessWidget {
 
     return SliverAppBar(
       backgroundColor: theme.scaffoldBackgroundColor,
-      pinned: true,
+      // Scrolls away fully (a pinned header left an empty strip).
+      pinned: false,
       expandedHeight: 430,
       automaticallyImplyLeading: false,
       flexibleSpace: FlexibleSpaceBar(
@@ -55,7 +56,7 @@ class HomeHeader extends StatelessWidget {
                               ),
                               const SizedBox(width: 10),
                               Text(
-                                "Log in/ Sign in",
+                                "Log in / Sign up",
                                 style: theme.textTheme.bodyMedium,
                               ),
                             ],
@@ -63,13 +64,17 @@ class HomeHeader extends StatelessWidget {
                         ),
                         Row(
                           children: [
-                            CircleAvatar(
-                              radius: 18,
-                              backgroundColor: Color(0xFF0BBAF9),
-                              child: Icon(
-                                Icons.notifications,
-                                color: Colors.white,
-                                size: 18,
+                            GestureDetector(
+                              onTap: () =>
+                                  Navigator.pushNamed(context, '/login'),
+                              child: const CircleAvatar(
+                                radius: 18,
+                                backgroundColor: Color(0xFF0BBAF9),
+                                child: Icon(
+                                  Icons.notifications,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -171,7 +176,7 @@ class HomeHeader extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
-                                "Get 50%",
+                                "Discover",
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
@@ -182,7 +187,7 @@ class HomeHeader extends StatelessWidget {
                                 text: TextSpan(
                                   children: [
                                     TextSpan(
-                                      text: "HOLIDAY\n",
+                                      text: "VERIFIED\n",
                                       style: theme.textTheme.headlineSmall
                                           ?.copyWith(
                                         color: const Color(0xFF0BBAF9),
@@ -190,7 +195,7 @@ class HomeHeader extends StatelessWidget {
                                       ),
                                     ),
                                     TextSpan(
-                                      text: "DISCOUNT",
+                                      text: "STAYS",
                                       style: theme.textTheme.headlineSmall
                                           ?.copyWith(
                                         color: Colors.white,
@@ -202,7 +207,7 @@ class HomeHeader extends StatelessWidget {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                "Escape, relax, and experience comfort at half the price.",
+                                "Hotels, restaurants and lounges across Nigeria, rated by DisNaija.",
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: Colors.white70,
                                 ),
@@ -222,7 +227,7 @@ class HomeHeader extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(30),
                                     ),
                                   ),
-                                  child: const Text("Get Now"),
+                                  child: const Text("Explore"),
                                 ),
                               ),
                             ],

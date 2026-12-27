@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/widgets/primary_button.dart';
 
@@ -28,6 +29,10 @@ class _SplashScreenState extends State<SplashScreen> {
 
   bool _loading = false;
 
+  /// The welcome slides show only on first launch.
+  static const _seenKey = "onboarding_seen";
+  bool _deciding = true;
+
   final List<Map<String, String>> _slides = const [
     {
       "description":
@@ -51,8 +56,14 @@ class _SplashScreenState extends State<SplashScreen> {
   void initState() {
     super.initState();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       _prepareOfflineData();
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_seenKey) == true) {
+        await _redirectUser();
+        return;
+      }
+      if (mounted) setState(() => _deciding = false);
     });
   }
 
@@ -145,6 +156,9 @@ class _SplashScreenState extends State<SplashScreen> {
 
     try {
       await _requestLocationPermission();
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_seenKey, true);
 
       await _redirectUser();
     } catch (e) {
@@ -275,6 +289,15 @@ class _SplashScreenState extends State<SplashScreen> {
     BuildContext context,
   ) {
     final theme = Theme.of(context);
+
+    if (_deciding) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF1C1F26),
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xFF0BBAF9)),
+        ),
+      );
+    }
 
     return Scaffold(
       body: Stack(
