@@ -975,15 +975,25 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
           item["category_id"],
         );
 
+        // IDs can arrive as text (server JSON, or services saved offline).
+        final rawId = item["id"]?.toString() ?? "";
+        final serviceId = int.tryParse(rawId) ??
+            int.tryParse(rawId.replaceAll(RegExp(r'[^0-9]'), ''));
+
+        if (serviceId == null) {
+          _showErrorSnack(
+            "This business could not be opened. Please tap Refresh and try again.",
+          );
+          return;
+        }
+
         final result = await Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => ClassificationScreen(
-              serviceId: item["id"],
+              serviceId: serviceId,
               categoryId: categoryId,
-              offlineServiceId: item["offline"] == true
-                  ? int.tryParse(item["id"].toString())
-                  : null,
+              offlineServiceId: item["offline"] == true ? serviceId : null,
             ),
           ),
         );

@@ -30,6 +30,10 @@ class ClassificationScreen extends StatefulWidget {
 }
 
 class _ClassificationScreenState extends State<ClassificationScreen> {
+  /// IDs may be stored as numbers or text (server JSON, offline cache).
+  static int _asId(dynamic v) =>
+      v is int ? v : int.tryParse(v?.toString() ?? "") ?? -1;
+
   /// =====================================================
   /// DATA
   /// =====================================================
@@ -855,7 +859,9 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     /// MULTIPLE CHOICE
 
     if (type == "facility" || type == "multi_choice") {
-      final List selectedIds = saved?["selected_option_ids"] ?? [];
+      final List<int> selectedIds = ((saved?["selected_option_ids"] as List?) ?? [])
+          .map(_asId)
+          .toList();
 
       return Wrap(
         spacing: 14,
@@ -863,7 +869,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
         children: question["options"].map<Widget>(
           (option) {
             final bool isSelected = selectedIds.contains(
-              option["id"] as int,
+              _asId(option["id"]),
             );
 
             return GestureDetector(
@@ -874,11 +880,11 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
 
                 if (isSelected) {
                   updated.remove(
-                    option["id"] as int,
+                    _asId(option["id"]),
                   );
                 } else {
                   updated.add(
-                    option["id"] as int,
+                    _asId(option["id"]),
                   );
                 }
 
@@ -965,7 +971,7 @@ if (type == "dropdown") {
     ),
     items: options.map((option) {
       return DropdownMenuItem<int>(
-        value: option["id"] as int,
+        value: _asId(option["id"]),
         child: Text(
           option["option_text"].toString(),
         ),
@@ -979,7 +985,7 @@ if (type == "dropdown") {
       );
 
       await saveAnswer(
-        questionId: question["id"] as int,
+        questionId: _asId(question["id"]),
         optionId: value,
         score: (selectedOption["score"] ?? 0) as int,
       );
@@ -1010,8 +1016,8 @@ if (type == "dropdown") {
           return GestureDetector(
             onTap: () async {
               await saveAnswer(
-                questionId: question["id"] as int,
-                optionId: option["id"] as int,
+                questionId: _asId(question["id"]),
+                optionId: _asId(option["id"]),
                 score: (option["score"] ?? 0) as int,
               );
 
